@@ -1,5 +1,6 @@
 import { FakeStream, makeVideo, namedError } from '@/test/fakeMedia'
 import { CameraController } from './camera'
+import { chosenCamera, listCameras } from './cameraChoice'
 
 const mdWith = (impl: (c: MediaStreamConstraints) => Promise<MediaStream>) => ({ getUserMedia: vi.fn(impl) })
 const ok = (s = new FakeStream()) => mdWith(() => Promise.resolve(s as unknown as MediaStream))
@@ -84,5 +85,33 @@ describe('CameraController', () => {
     v.play = vi.fn().mockRejectedValue(new Error('autoplay'))
     await expect(new CameraController({ mediaDevices: ok(stream), isSecureContext: true }).start(v)).rejects.toBeTruthy()
     expect(stream.track.stop).toHaveBeenCalled()
+  })
+
+  describe('chosen camera', () => {
+    afterEach(() => chosenCamera.set(''))
+    it('asks for the chosen device exactly', async () => {
+      chosenCamera.set('cam-2')
+      const md = ok()
+      await new CameraController({ mediaDevices: md, isSecureContext: true }).start(makeVideo())
+      expect(md.getUserMedia.mock.calls[0][0]).toMatchObject({ video: { deviceId: { exact: 'cam-2' } } })
+    })
+    it('forgets a camera that is gone and falls back to the default', async () => {
+      chosenCamera.set('unplugged')
+      let n = 0
+      const md = mdWith(() => (n++ === 0 ? Promise.reject(namedError('OverconstrainedError')) : Promise.resolve(new FakeStream() as unknown as MediaStream)))
+      await new CameraController({ mediaDevices: md, isSecureContext: true }).start(makeVideo())
+      expect(chosenCamera.get()).toBe('')
+      expect(md.getUserMedia.mock.calls[1][0]).toEqual({ video: true, audio: false })
+    })
+  })
+
+  it('lists only video inputs and numbers the unnamed ones', async () => {
+    const md = { enumerateDevices: async () => [
+      { kind: 'videoinput', deviceId: 'a', label: 'Built-in' }, { kind: 'audioinput', deviceId: 'm', label: 'Mic' },
+      { kind: 'videoinput', deviceId: 'b', label: '' }, { kind: 'videoinput', deviceId: '', label: 'x' },
+    ] } as unknown as MediaDevices
+    expect(await listCameras(md)).toEqual([{ deviceId: 'a', label: 'Built-in' }, { deviceId: 'b', label: 'Camera 2' }])
+    expect(await listCameras({ enumerateDevices: () => Promise.reject(new Error('x')) } as unknown as MediaDevices)).toEqual([])
+    expect(await listCameras(undefined)).toEqual([])
   })
 })

@@ -1,4 +1,5 @@
 import type { AssetLicense, Composition } from './types'
+import { userCompositions } from './userPiece'
 
 /**
  * Composition registry. Adding a piece = appending one entry (+ its MIDI file and licence record).
@@ -196,7 +197,7 @@ export const COMPOSITIONS: Composition[] = [
 /** The piece a first-time user starts with: the gentlest one (original, 4/4, slow tempo). */
 export const DEFAULT_COMPOSITION_ID = 'aurora-etude'
 
-export const getComposition = (id: string) => COMPOSITIONS.find((c) => c.id === id)
+export const getComposition = (id: string): Composition | undefined => COMPOSITIONS.find((c) => c.id === id) ?? userCompositions.get().find((c) => c.id === id)
 
 /** Case-insensitive match across title, composer, period, time signature and difficulty. */
 export function searchCompositions(query: string, list: Composition[] = COMPOSITIONS): Composition[] {

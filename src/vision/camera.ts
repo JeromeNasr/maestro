@@ -1,5 +1,6 @@
 import { isLite } from '@/lib/perf'
 import { CameraStartError } from './cameraErrors'
+import { chosenCamera } from './cameraChoice'
 
 export interface CameraDeps {
   mediaDevices?: Pick<MediaDevices, 'getUserMedia'> | undefined
@@ -9,10 +10,13 @@ export interface CameraDeps {
 export interface CameraInfo { width: number; height: number; label: string }
 
 /** Hand detection needs far fewer pixels than a webcam offers; Lite asks for a quarter of them and a lower frame rate. */
-const preferred = (): MediaStreamConstraints =>
-  isLite()
-    ? { video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 24, max: 30 }, facingMode: 'user' }, audio: false }
-    : { video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, facingMode: 'user' }, audio: false }
+const preferred = (deviceId: string): MediaStreamConstraints => {
+  // a chosen camera replaces the "front camera" hint; a missing one raises OverconstrainedError and we fall back below
+  const which = deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'user' }
+  return isLite()
+    ? { video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 24, max: 30 }, ...which }, audio: false }
+    : { video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 }, ...which }, audio: false }
+}
 const RELAXED: MediaStreamConstraints = { video: true, audio: false }
 
 /**
@@ -42,11 +46,13 @@ export class CameraController {
 
     let stream: MediaStream
     try {
-      stream = await md.getUserMedia(preferred())
+      stream = await md.getUserMedia(preferred(chosenCamera.get()))
     } catch (e) {
       const name = (e as { name?: string })?.name
-      if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError') stream = await md.getUserMedia(RELAXED)
-      else throw e
+      if (name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError' || (chosenCamera.get() && name === 'NotFoundError')) {
+        chosenCamera.set('') // the camera we remembered is gone (unplugged): use the default and forget it
+        stream = await md.getUserMedia(RELAXED)
+      } else throw e
     }
     if (gen !== this.generation) {
       // stop() (or a newer start()) happened while the permission prompt/stream was pending.

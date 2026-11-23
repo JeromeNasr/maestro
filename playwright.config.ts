@@ -15,7 +15,9 @@ export default defineConfig({
   fullyParallel: false,
   reporter: 'list',
   webServer: { command: 'npm run build && npx vite preview --port 4173 --strictPort', port: 4173, reuseExistingServer: true, timeout: 180_000 },
-  use: { baseURL: 'http://localhost:4173', permissions: ['camera'], trace: 'off' },
+  // service workers are blocked by default so network assertions (blocked samples, no external requests) see every request;
+  // tests/e2e/offline.spec.ts turns them on.
+  use: { baseURL: 'http://localhost:4173', permissions: ['camera'], trace: 'off', serviceWorkers: 'block' },
   projects: [
     { name: 'fake-camera', testIgnore: /hands\.spec\.ts/, use: { launchOptions: { args: [...fake, '--no-sandbox'] } } },
     ...(handVideo

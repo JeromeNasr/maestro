@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
+import { shareCard } from '@/analytics/shareCard'
 import { formatSeconds, pct, sourceLabel } from '@/analytics/metrics'
 import type { SessionRecord } from '@/analytics/types'
 import { MetricCard } from '@/components/ui/MetricCard'
@@ -7,6 +9,8 @@ import { MetricCard } from '@/components/ui/MetricCard'
 export function SessionSummary({ record, onDismiss }: { record: SessionRecord; onDismiss: () => void }) {
   const t = record.tracking
   const hasHands = record.source !== 'none'
+  const [sharing, setSharing] = useState(false)
+  const [shared, setShared] = useState<'shared' | 'downloaded' | 'failed' | null>(null)
   return (
     <section className="panel border-gold/40 p-5" aria-labelledby="sum-h" data-testid="session-summary">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -17,9 +21,11 @@ export function SessionSummary({ record, onDismiss }: { record: SessionRecord; o
         </div>
         <div className="flex gap-2">
           <Link to="/analytics" className="btn btn-gold !py-2">View analytics</Link>
+          <button className="btn btn-ghost !py-2" disabled={sharing} onClick={() => { setSharing(true); void shareCard(record).then((r) => { setShared(r); setSharing(false) }) }}>Share as image</button>
           <button className="btn btn-ghost !py-2" onClick={onDismiss}>Dismiss</button>
         </div>
       </header>
+      {shared && <p role="status" className="mt-3 text-xs text-ivory-mute">{shared === 'downloaded' ? 'Saved as an image. It shows the title and the figures above, nothing else.' : shared === 'shared' ? 'Shared.' : 'The image could not be made or shared.'}</p>}
       {!hasHands && <p className="mt-3 text-sm text-ivory-dim">No hands were tracked while the music played, so tempo, dynamics and tracking figures are unavailable rather than assumed.</p>}
       <dl className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard label="Played" value={formatSeconds(record.playingSec)} kind="measured" />

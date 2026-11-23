@@ -1,5 +1,6 @@
 import { isLite } from '@/lib/perf'
-import { useEffect, useRef } from 'react'
+import { chosenCamera, listCameras, type CameraOption } from '@/vision/cameraChoice'
+import { useEffect, useRef, useState } from 'react'
 import { StatusTag } from '@/components/ui/StatusTag'
 import { gestureSettings } from '@/config/settings'
 import { useStore } from '@/lib/store'
@@ -167,6 +168,7 @@ export function CameraPanel({ conducting }: { conducting: ConductingSession }) {
             Virtual conductor
           </button>
         )}
+        <CameraPicker disabled={isDemo || status === 'requesting-permission' || status === 'loading-model'} active={isCamera && (status === 'running' || status === 'paused')} restart={() => { session.stop(); void session.startCamera() }} />
         <label className="ml-auto flex items-center gap-3 text-xs text-ivory-mute">
           Sensitivity
           <input
@@ -191,5 +193,36 @@ export function CameraPanel({ conducting }: { conducting: ConductingSession }) {
         </label>
       </div>
     </section>
+  )
+}
+
+/** Which camera to use. The list fills in (with names) once the browser has allowed the camera; changing it restarts a running camera. */
+function CameraPicker({ disabled, active, restart }: { disabled: boolean; active: boolean; restart: () => void }) {
+  const chosen = useStore(chosenCamera)
+  const [options, setOptions] = useState<CameraOption[]>([])
+  useEffect(() => {
+    let alive = true
+    const refresh = () => void listCameras().then((o) => alive && setOptions(o))
+    refresh()
+    const md = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices
+    md?.addEventListener?.('devicechange', refresh)
+    return () => {
+      alive = false
+      md?.removeEventListener?.('devicechange', refresh)
+    }
+  }, [active]) // names appear after permission, i.e. when the camera becomes active
+  if (options.length < 2 && !chosen) return null // nothing to choose between
+  return (
+    <label className="flex items-center gap-2 text-xs text-ivory-mute">
+      Camera
+      <select
+        value={options.some((o) => o.deviceId === chosen) ? chosen : ''} disabled={disabled}
+        onChange={(e) => { chosenCamera.set(e.target.value); if (active) restart() }}
+        className="max-w-[12rem] rounded-sm border border-ivory/15 bg-ink-900 px-2 py-1 text-ivory-dim"
+      >
+        <option value="">Default</option>
+        {options.map((o) => <option key={o.deviceId} value={o.deviceId}>{o.label}</option>)}
+      </select>
+    </label>
   )
 }

@@ -6,8 +6,11 @@ import { ConductingPanel } from '@/components/studio/ConductingPanel'
 import { DemoConductorPanel } from '@/components/studio/DemoConductorPanel'
 import { EmergencyBar } from '@/components/studio/EmergencyBar'
 import { FeedbackPanel } from '@/components/studio/FeedbackPanel'
+import { KeyboardPanel } from '@/components/studio/KeyboardPanel'
+import { PracticePanel } from '@/components/studio/PracticePanel'
 import { LiveReadout } from '@/components/studio/LiveReadout'
 import { MixerPanel } from '@/components/studio/MixerPanel'
+import { ScoreView } from '@/components/studio/ScoreView'
 import { SessionSummary } from '@/components/studio/SessionSummary'
 import { StudioHeader } from '@/components/studio/StudioHeader'
 import { TransportPanel } from '@/components/studio/TransportPanel'
@@ -37,12 +40,15 @@ export function Studio() {
         <div className="min-w-0 space-y-5">
           <CameraPanel conducting={session} />
           <LiveReadout session={session} />
+          <ScoreView session={session} />
           <FeedbackPanel session={session} />
         </div>
         <div className="min-w-0 space-y-5">
           <TransportPanel session={session} />
           <MixerPanel session={session} />
           <DemoConductorPanel session={session} />
+          <PracticePanel session={session} />
+          <KeyboardPanel session={session} />
           <BatonPanel session={session} />
           <ConductingPanel session={session} />
           <TuningPanel />

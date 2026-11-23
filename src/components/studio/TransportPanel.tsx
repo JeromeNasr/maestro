@@ -1,5 +1,7 @@
 import type { ConductingSession } from '@/conducting/conductingSession'
 import { formatSeconds } from '@/analytics/metrics'
+import { expressionMode } from '@/audio/expression'
+import { useStore } from '@/lib/store'
 import { useAudio, useStudio } from './useConductingSession'
 
 const STATUS_TEXT = {
@@ -10,6 +12,7 @@ const STATUS_TEXT = {
 } as const
 
 export function TransportPanel({ session }: { session: ConductingSession }) {
+  const expressive = useStore(expressionMode)
   const audio = useAudio(session)
   const studio = useStudio(session)
   const { transport, status } = audio
@@ -58,6 +61,11 @@ export function TransportPanel({ session }: { session: ConductingSession }) {
         <button className="btn btn-ghost !px-4" disabled={transport !== 'playing' && transport !== 'paused'} onClick={() => session.stop()}>Stop</button>
         <button className="btn btn-ghost !px-4" disabled={transport === 'stopped' && audio.targetBpm === loaded?.referenceBpm && studio.tempoMode === 'follow'} onClick={() => session.reset()} title="Stop, and return tempo, mix and conducting state to their defaults">Reset</button>
       </div>
+
+      <label className="mt-4 flex items-start gap-2 text-xs text-ivory-dim">
+        <input type="checkbox" className="mt-0.5 accent-gold" checked={expressive === 'natural'} onChange={(e) => session.setExpression(e.target.checked ? 'natural' : 'off')} />
+        <span><span className="text-ivory">Expressive playback</span> — phrases swell and ease, bars lean on beat 1, and each phrase broadens slightly at its end. Takes effect at the next start.</span>
+      </label>
 
       <div className="mt-4" aria-label="Playback position">
         <div className="h-1.5 overflow-hidden rounded-sm bg-ink-600" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(audio.progress * 100)} aria-label="Progress through the piece">

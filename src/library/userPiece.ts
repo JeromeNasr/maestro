@@ -1,0 +1,65 @@
+import { MidiParseError, parseMidi } from '@/audio/midi'
+import { nominalDurationSec, type Score } from '@/audio/score'
+import type { TimeSignature } from '@/config/gestureConfig'
+import { createStore } from '@/lib/store'
+import type { Composition } from './types'
+
+/**
+ * Pieces the user loads from their own device (a .mid file). They live only in this tab's memory: nothing is uploaded, stored or
+ * remembered, so after a reload they are gone (the picker falls back to the default piece).
+ */
+export const USER_PREFIX = 'user-'
+export const MAX_MIDI_BYTES = 2 * 1024 * 1024
+export const MAX_NOTES = 60_000
+
+export const userCompositions = createStore<Composition[]>([])
+const bytes = new Map<string, ArrayBuffer>()
+
+export const isUserPiece = (id: string) => id.startsWith(USER_PREFIX)
+export const userPieceBytes = (id: string) => bytes.get(id)
+
+/** The conducting pattern that fits a written meter (6/8 is conducted in two, 9/8 in three, 12/8 in four). */
+export function conductingFor(numerator: number, denominator: number): TimeSignature {
+  if (denominator === 8) return numerator === 9 ? '3/4' : numerator === 12 ? '4/4' : '2/4'
+  if (numerator === 2) return '2/4'
+  if (numerator === 3) return '3/4'
+  return '4/4'
+}
+
+const titleOf = (fileName: string) => fileName.replace(/\.(mid|midi)$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'My piece'
+
+export class UserPieceError extends Error {}
+
+/** Validate a MIDI file and register it as a selectable piece. Throws UserPieceError with a message to show the user. */
+export async function addUserPiece(file: Pick<File, 'name' | 'size' | 'arrayBuffer'>): Promise<Composition> {
+  if (!/\.(mid|midi)$/i.test(file.name)) throw new UserPieceError('Choose a MIDI file (.mid or .midi).')
+  if (file.size > MAX_MIDI_BYTES) throw new UserPieceError(`That file is ${(file.size / 1048576).toFixed(1)} MB. MAESTRO accepts MIDI files up to ${MAX_MIDI_BYTES / 1048576} MB.`)
+  const data = await file.arrayBuffer()
+  let score: Score
+  try {
+    score = parseMidi(data, { title: titleOf(file.name) })
+  } catch (e) {
+    throw new UserPieceError(e instanceof MidiParseError ? e.message : 'That file could not be read as MIDI.')
+  }
+  if (score.notes.length === 0) throw new UserPieceError('That MIDI file has no notes in it.')
+  if (score.notes.length > MAX_NOTES) throw new UserPieceError(`That piece has ${score.notes.length.toLocaleString()} notes; MAESTRO handles up to ${MAX_NOTES.toLocaleString()}.`)
+  const m = score.meters[0] ?? { numerator: 4, denominator: 4 }
+  const ts = conductingFor(m.numerator, m.denominator)
+  const id = `${USER_PREFIX}${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`
+  bytes.set(id, data)
+  const c: Composition = {
+    id, title: titleOf(file.name), composer: 'Your file', period: 'Contemporary', durationSec: Math.round(nominalDurationSec(score)),
+    timeSignature: ts, difficulty: 'Intermediate',
+    description: `Loaded from your device (${score.notes.length.toLocaleString()} notes, ${score.tracks.length} track${score.tracks.length === 1 ? '' : 's'}, about ${Math.round(score.referenceBpm)} BPM). It stays in this tab and is never uploaded.`,
+    status: 'available', conductingOptions: [ts], midiUrl: `user:${id}`,
+    midiLicense: { license: 'Your own file', source: 'Loaded from your device; not stored and not uploaded.', notes: 'Make sure you may use the file you load. MAESTRO does not check its licence.' },
+    art: { hue: 'ivory', motif: 'staff' },
+  }
+  userCompositions.set((list) => [c, ...list].slice(0, 8))
+  return c
+}
+
+export function removeUserPiece(id: string) {
+  bytes.delete(id)
+  userCompositions.set((list) => list.filter((c) => c.id !== id))
+}

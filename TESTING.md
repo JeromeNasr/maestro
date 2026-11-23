@@ -61,3 +61,11 @@ Still needs ears: the instrument balance, the quality of the sustain loops, timp
 - Footer → Performance → Lite: the paper texture, blur and drifting notes disappear; Studio camera drops to 320×240.
 - OS "reduce motion" on: no drifting notes, reveals or confetti.
 - Academy → pass a quiz: "Bravo!" burst. Academy → Tempo lesson: metronome swings; Click makes sound. Orchestra → "Do, Re, Mi…": keys (or A S D F G H J K) sound the scale, La = 440 Hz.
+
+## Features added late (manual checks on real hardware still needed)
+- Two cameras: Studio → Camera → pick the other one; it should restart on it. Unplug the remembered one and Enable camera: it should use the default.
+- Tracking felt wrong: Visual feedback → "Save a trace", open the JSON: palm positions only. Send it along with what you did.
+- Expressive playback: toggle it in Playback and listen to a classic, at the end of phrases and on beat 1. If it sounds worse to you, untick it and tell us.
+- Own MIDI: Library → "Conduct your own MIDI file" with a few different files (solo piano, a full score, a 6/8 piece).
+- No camera: press T to the beat of the music; ↑/↓ for loudness.
+- Install: in Chrome, the address-bar install icon; then go offline and open the app.

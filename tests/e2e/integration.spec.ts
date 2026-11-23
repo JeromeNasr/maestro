@@ -30,7 +30,7 @@ test('mobile layout stays usable while a performance is running and after it end
   await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(page.getByTestId('audio-status')).toContainText('Audio running')
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled({ timeout: 30_000 }) // the orchestra's samples have loaded and the music is playing
-  await page.waitForTimeout(6500)
+  await page.waitForTimeout(8000) // playing time must clear the 5 s minimum for a performance to be recorded, even on a busy machine
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   const bar = page.getByRole('region', { name: 'Emergency controls' })
   await expect(bar).toBeInViewport() // pause/stop reachable without scrolling
@@ -43,6 +43,7 @@ test('a full session (play, tune, mix, pause, stop, analytics) produces no page 
   const problems: string[] = []
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
   page.on('console', (m) => {
+    if (/Service Worker registration blocked by Playwright/.test(m.text())) return // the suite blocks service workers on purpose (see playwright.config.ts)
     if (m.type() === 'error' || m.type() === 'warning') problems.push(`${m.type()}: ${m.text().slice(0, 160)}`)
   })
   await page.goto('/studio')

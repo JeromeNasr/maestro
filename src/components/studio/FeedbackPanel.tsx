@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ConductingSession } from '@/conducting/conductingSession'
 import { beatsPerBar } from '@/gesture/directions'
 import { BeatPulse, DynamicsMeter, SectionLevels } from './Visualizers'
@@ -53,6 +54,29 @@ export function FeedbackPanel({ session }: { session: ConductingSession }) {
           <SectionLevels levels={a.levels} />
         </div>
       </div>
+      <SaveTrace session={session} />
     </section>
+  )
+}
+
+/** Tracking felt wrong? Save the last ~30 s as a small file (palm positions and decisions, no video) for tuning. */
+function SaveTrace({ session }: { session: ConductingSession }) {
+  const [msg, setMsg] = useState('')
+  const save = () => {
+    const file = session.traceFile()
+    if (!file) return setMsg('Nothing to save yet: start the camera or the virtual conductor first.')
+    const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `maestro-trace-${file.savedAt.slice(0, 19).replace(/[:T]/g, '-')}.json`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setMsg(`Saved the last ${file.seconds} s. It contains palm positions only: no video or images.`)
+  }
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3 border-t hairline pt-3">
+      <button type="button" className="btn btn-ghost !py-1.5 text-xs" onClick={save}>Tracking felt wrong? Save a trace</button>
+      <span role="status" className="text-xs text-ivory-mute">{msg || 'A small file of the last 30 seconds (hand positions and beat decisions, never video).'}</span>
+    </div>
   )
 }

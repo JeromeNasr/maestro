@@ -3,7 +3,9 @@ import type { SessionRecord } from '@/analytics/types'
 import type { AudioBackend } from '@/audio/backend'
 import { AudioEngine, type AudioSnapshot } from '@/audio/engine'
 import { Mixer } from '@/audio/mixer'
+import { shapeExpression, expressionMode, type ExpressionMode } from '@/audio/expression'
 import { parseMidi } from '@/audio/midi'
+import { isUserPiece, userPieceBytes } from '@/library/userPiece'
 import type { Score, ScoreTrack } from '@/audio/score'
 import type { SequencerOptions } from '@/audio/sequencer'
 import type { GestureConfig, TimeSignature } from '@/config/gestureConfig'
@@ -17,7 +19,11 @@ import type { DetectorFactory } from '@/vision/detector'
 import { VisionSession, type FrameScheduler } from '@/vision/visionSession'
 import { ConductorBridge, quartersPerBeat, type TempoMode } from './conductorBridge'
 import { GestureInput, type Processed } from './gestureInput'
+import { gestureSettings } from '@/config/settings'
 import { SessionRecorder } from './sessionRecorder'
+import { PracticeTracker } from './practice'
+import { TapTempo } from './tapTempo'
+import { TraceRecorder } from './traceRecorder'
 
 export interface ConductingSessionDeps {
   createDetector: DetectorFactory
@@ -74,6 +80,11 @@ const DEFAULT_DEMO: DemoSettings = { bpm: 84, leftLevel: null, dropouts: true, l
 
 const defaultFetchScore = async (c: Composition): Promise<Score> => {
   if (!c.midiUrl) throw new Error(`“${c.title}” has no MIDI arrangement yet.`)
+  if (isUserPiece(c.id)) {
+    const data = userPieceBytes(c.id)
+    if (!data) throw new Error('That file is no longer in memory (a reload clears it). Load it again from the Library.')
+    return parseMidi(data, { title: c.title })
+  }
   const res = await fetch(c.midiUrl)
   if (!res.ok) throw new Error(`Could not load ${c.midiUrl} (HTTP ${res.status}).`)
   return parseMidi(await res.arrayBuffer(), { title: c.title, overrides: c.sectionOverrides })
@@ -95,8 +106,15 @@ export class ConductingSession {
 
   private audio: AudioEngine | null = null
   private score: Score | null = null
+  /** The score as written; `score` is this plus the expressive shaping (when it is on). */
+  private rawScore: Score | null = null
+  private shapedWith: ExpressionMode = 'off'
   private bridge: ConductorBridge
   private recorder = new SessionRecorder()
+  private trace = new TraceRecorder()
+  private tapper = new TapTempo()
+  /** Practice goals (see practice.ts). */
+  readonly practice = new PracticeTracker()
   private active = false
   private loadToken = 0
   private beatSeq = 0
@@ -201,8 +219,10 @@ export class ConductingSession {
     try {
       const score = await (this.deps.fetchScore ?? defaultFetchScore)(c)
       if (token !== this.loadToken || !this.active) return false
-      this.score = score
-      this.audio?.load(score)
+      this.rawScore = score
+      this.shapedWith = expressionMode.get()
+      this.score = shapeExpression(score, this.shapedWith)
+      this.audio?.load(this.score)
       this.patch({ load: 'ready', tracks: score.tracks, timeSignature: c.timeSignature })
       this.gesture.setTimeSignature(c.timeSignature)
       this.gesture.reset()
@@ -249,6 +269,7 @@ export class ConductingSession {
     }
     this.starting = true
     try {
+      if (this.transport !== 'playing' && this.transport !== 'paused' && this.shapedWith !== expressionMode.get()) this.reshape()
       await audio.init()
       if (!this.active || audio !== this.audio) return false
       if (audio.snapshot.status !== 'ready') return false
@@ -346,7 +367,50 @@ export class ConductingSession {
     return c ? quartersPerBeat(c.timeSignature, this.store.get().timeSignature) : 1
   }
 
+  /** The score being played (with expressive shaping), for the score view. */
+  get loadedScore(): Score | null {
+    return this.score
+  }
+
+  /** Switch expressive playback on or off. Takes effect at once when the music is stopped, otherwise at the next start. */
+  setExpression(mode: ExpressionMode) {
+    expressionMode.set(mode)
+    if (!this.rawScore || this.transport === 'playing' || this.transport === 'paused') return
+    this.reshape()
+  }
+
+  private reshape() {
+    if (!this.rawScore) return
+    this.shapedWith = expressionMode.get()
+    this.score = shapeExpression(this.rawScore, this.shapedWith)
+    this.audio?.load(this.score)
+    this.applyFixedTempo()
+  }
+
+  /**
+   * Keyboard/mouse conducting: one tap per beat. From the third tap the tempo follows the taps (unless the tempo is fixed).
+   * Returns the tempo, or null while there are too few taps.
+   */
+  tapBeat(nowMs: number = performance.now()): number | null {
+    const bpm = this.tapper.tap(nowMs)
+    if (bpm !== null && this.store.get().tempoMode === 'follow') this.audio?.setTargetBpm(bpm * this.quartersPerBeat())
+    return bpm
+  }
+
+  /** Set the loudness (0 = pianissimo … 1 = fortissimo) without the left hand. */
+  setManualDynamics(level: number) {
+    this.audio?.setDynamicsLevel(Math.min(1, Math.max(0, level)))
+  }
+
+  /** The last ~30 s of tracking as a file the user can save (no images), or null if nothing was tracked yet. */
+  traceFile() {
+    if (!this.trace.size) return null
+    return this.trace.toFile(this.vision.store.get().source ?? 'unknown', (this.deps.getConfig ?? (() => gestureSettings.get()))())
+  }
+
   private onGesture(p: Processed) {
+    this.trace.add(p.frame, p.snapshot, p.events)
+    this.practice.feed(p.events, p.snapshot)
     const playing = this.transport === 'playing'
     if (playing && this.recorder.active) {
       this.recorder.frame(p.snapshot, p.frame.source, p.frame.timestampMs)

@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
 
@@ -10,8 +10,17 @@ import { fileURLToPath } from 'node:url'
  */
 const CSP = "connect-src 'self' blob: data: ws://localhost:* ws://127.0.0.1:* https://cdn.jsdelivr.net https://storage.googleapis.com"
 
+/** Lists the built files (content-hashed, so safe to keep) in /precache.json; the service worker stores them on install so every page works offline after one visit. */
+const precacheList = (): Plugin => ({
+  name: 'maestro-precache-list',
+  generateBundle(_o, bundle) {
+    const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !/detector\.worker/.test(f)).map((f) => `/${f}`)
+    this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify(files) })
+  },
+})
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), precacheList()],
   server: { headers: { 'Content-Security-Policy': CSP } },
   preview: { headers: { 'Content-Security-Policy': CSP } },
   worker: { format: 'iife' },
