@@ -5,6 +5,7 @@ import { CameraPanel } from '@/components/studio/CameraPanel'
 import { ConductingPanel } from '@/components/studio/ConductingPanel'
 import { DemoConductorPanel } from '@/components/studio/DemoConductorPanel'
 import { EmergencyBar } from '@/components/studio/EmergencyBar'
+import { FirstSteps } from '@/components/studio/FirstSteps'
 import { FeedbackPanel } from '@/components/studio/FeedbackPanel'
 import { Fold } from '@/components/studio/Fold'
 import { KeyboardPanel, useKeyboardConducting } from '@/components/studio/KeyboardPanel'
@@ -59,6 +60,7 @@ export function Studio() {
   return (
     <section className="mx-auto max-w-[96rem] px-4 pb-28 pt-2 sm:px-8">
       <StudioHeader session={session} />
+      <FirstSteps session={session} />
       {s.notice && (
         <p role="status" className={note}>
           <span>{s.notice}</span>

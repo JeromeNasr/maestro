@@ -21,6 +21,7 @@ import { GestureInput, type Processed } from './gestureInput'
 import { gestureSettings } from '@/config/settings'
 import { SessionRecorder } from './sessionRecorder'
 import { PracticeTracker } from './practice'
+import { WishGame } from './wishes'
 import { TapTempo } from './tapTempo'
 import { TraceRecorder } from './traceRecorder'
 import { TakePlayer, TakeRecorder, type Take } from './encore'
@@ -127,6 +128,8 @@ export class ConductingSession {
   private mixBefore: MixerState | null = null
   /** Practice goals (see practice.ts). */
   readonly practice = new PracticeTracker()
+  /** The game "The composer's wishes" (see wishes.ts). */
+  readonly wishes = new WishGame()
   private active = false
   private loadToken = 0
   private beatSeq = 0
@@ -185,6 +188,7 @@ export class ConductingSession {
       engine.store.subscribe(() => {
         this.audioStore.set(engine.snapshot)
         this.gesture.setTransport(engine.snapshot.transport === 'playing' ? 'playing' : engine.snapshot.transport === 'paused' ? 'paused' : 'stopped')
+        if (this.wishes.playing) this.feedWishes(engine.snapshot)
         if (engine.snapshot.status === 'error' && engine.snapshot.error) this.notify(engine.snapshot.error)
       }),
       engine.onFinished(() => this.onFinished()),
@@ -234,6 +238,7 @@ export class ConductingSession {
     if (this.transport === 'playing' || this.transport === 'paused') this.stop()
     const token = ++this.loadToken
     this.take = null
+    this.wishes.close()
     this.patch({ composition: c, load: 'loading', loadError: null, summary: null, summaryNote: null, encoreSec: null })
     try {
       const score = await (this.deps.fetchScore ?? defaultFetchScore)(c)
@@ -340,6 +345,20 @@ export class ConductingSession {
     if (this.mixBefore) this.mixer.store.set(this.mixBefore)
     this.mixBefore = null
     this.patch({ encore: false })
+  }
+
+  /** Play "The composer's wishes" with the music that is on, or start the piece for it. */
+  async playWishes(): Promise<boolean> {
+    if (this.player || !this.score) return false
+    if (this.store.get().tempoMode === 'fixed') this.setTempoMode('follow')
+    if (this.transport === 'paused') this.resume()
+    else if (this.transport !== 'playing' && !(await this.start())) return false
+    this.wishes.begin(this.score.referenceBpm, this.audio?.snapshot.elapsedSec ?? 0)
+    return true
+  }
+  private feedWishes(a: AudioSnapshot) {
+    if (a.transport === 'stopped' || a.transport === 'finished') this.wishes.stopped()
+    else this.wishes.feed({ sec: a.elapsedSec, bpm: a.currentBpm, level: a.dynamicsLevel, demo: this.vision.store.get().source === 'demo' })
   }
 
   /** Where the music is right now (beats), for drawing. */

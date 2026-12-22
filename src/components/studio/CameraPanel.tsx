@@ -9,6 +9,7 @@ import { predictFrame } from '@/vision/overlayMotion'
 import { drawBaton } from '@/vision/batonOverlay'
 import type { HandFrame } from '@/vision/types'
 import type { ConductingSession } from '@/conducting/conductingSession'
+import { CameraAdvice } from './CameraAdvice'
 import { CalibrationPanel } from './CalibrationPanel'
 import { TrackingStatus } from './TrackingStatus'
 import { useVision } from './useConductingSession'
@@ -141,6 +142,7 @@ export function CameraPanel({ conducting }: { conducting: ConductingSession }) {
       </div>
 
       <TrackingStatus session={conducting} />
+      {running && !calActive && <CameraAdvice vision={session} video={videoRef} />}
 
       <div className="flex flex-wrap items-center gap-2 px-4 pb-4">
         {cameraBusy || status === 'error' && isCamera ? (

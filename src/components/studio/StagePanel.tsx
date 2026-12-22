@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { useSelect } from '@/lib/store'
 import type { ConductingSession } from '@/conducting/conductingSession'
 import { LivingStage } from './LivingStage'
 import { ScoreView } from './ScoreView'
+import { WishStrip } from './WishStrip'
 import { useAudio, useGesture, useStudio } from './useConductingSession'
 
 /** The big picture: the orchestra playing, or its score. In concert view it fills the screen. */
@@ -18,13 +20,25 @@ export function StagePanel({ session, concert, onConcert }: { session: Conductin
             ))}
           </div>
         )}
+        <div className="flex flex-wrap gap-2">
+        <PlayWishes session={session} />
         <button type="button" className="btn btn-ghost !py-1.5" onClick={() => onConcert(!concert)}>{concert ? 'Leave concert view' : 'Concert view'}</button>
+        </div>
       </header>
+      <WishStrip session={session} big={concert} />
       <div className={concert ? 'min-h-0 flex-1' : view === 'stage' ? 'mt-2 h-[min(54vw,clamp(13rem,calc(100vh-24rem),30rem))]' : 'mt-2 h-[clamp(13rem,calc(100vh-24rem),30rem)]'}>
         {view === 'stage' || concert ? <LivingStage session={session} /> : <ScoreView session={session} />}
       </div>
     </section>
   )
+}
+
+function PlayWishes({ session }: { session: ConductingSession }) {
+  const idle = useSelect(session.wishes.store, (s) => s.phase === 'idle')
+  const ready = useStudio(session, (s) => s.load === 'ready' && !s.encore)
+  const loading = useAudio(session, (a) => a.samples.state === 'loading' || a.status === 'initializing')
+  if (!idle) return null
+  return <button type="button" className="btn btn-ghost !py-1.5" disabled={!ready || loading} title="A game: the score asks for faster, softer, back in tempo. Get the orchestra there in time." onClick={() => void session.playWishes()}>Play a game</button>
 }
 
 /** What an audience wants to know, readable from the back of the room. */
