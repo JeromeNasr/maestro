@@ -47,13 +47,13 @@ describe('public/sw.js', () => {
   it('precaches the shell on install and drops old app caches on activate', async () => {
     const w = boot(true)
     await new Promise<void>((resolve) => w.handlers.install({ waitUntil: (p: Promise<unknown>) => void p.then(() => resolve()) }))
-    const cached = [...w.stores.get('maestro-app-v1')!.keys()]
+    const cached = [...w.stores.get('maestro-app-v2')!.keys()]
     expect(cached).toContain('https://app.test/index.html')
     expect(cached).toContain('https://app.test/assets/Library-xyz.js') // from the build's precache list
-    await w.caches.open('maestro-app-v0')
+    await w.caches.open('maestro-app-v1')
     await w.caches.open('maestro-samples-abc') // the app's own sample cache must never be touched
     await new Promise<void>((resolve) => w.handlers.activate({ waitUntil: (p: Promise<unknown>) => void p.then(() => resolve()) }))
-    expect([...w.stores.keys()].sort()).toEqual(['maestro-app-v1', 'maestro-samples-abc'])
+    expect([...w.stores.keys()].sort()).toEqual(['maestro-app-v2', 'maestro-samples-abc'])
   })
   it('serves pages and built files from the network, and from the cache when offline', async () => {
     const online = boot(true)
@@ -61,9 +61,9 @@ describe('public/sw.js', () => {
     expect(await online.fire(online.req('/assets/index-abc.js'))).toBe('net:/assets/index-abc.js')
     // same cache, now offline: copy the stores
     const off = boot(false)
-    off.stores.set('maestro-app-v1', online.stores.get('maestro-app-v1')!)
+    off.stores.set('maestro-app-v2', online.stores.get('maestro-app-v2')!)
     expect(await off.fire(off.req('/assets/index-abc.js'))).toBe('net:/assets/index-abc.js')
-    off.stores.get('maestro-app-v1')!.set('https://app.test/index.html', new Response('shell'))
+    off.stores.get('maestro-app-v2')!.set('https://app.test/index.html', new Response('shell'))
     expect(await off.fire(off.req('/studio', { mode: 'navigate' }))).toBe('shell') // any page falls back to the app shell
   })
   it('leaves everything else alone: other origins, POSTs, sample audio, unknown paths', async () => {

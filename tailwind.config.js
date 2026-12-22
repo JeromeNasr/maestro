@@ -4,20 +4,19 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: { 950: '#0b0a09', 900: '#12100e', 800: '#1a1714', 700: '#252019', 600: '#342d24' },
-        ivory: { DEFAULT: '#f3ecdc', dim: '#c9c0ad', mute: '#8f8878' },
-        gold: { DEFAULT: '#c4a35a', soft: '#d9bf82', deep: '#8f7436' },
-        bronze: { DEFAULT: '#8c6a43', deep: '#5b4328', soft: '#c0a073' },
+        // "ink" is the velvet of the hall, "ivory" the programme paper, "gold" the brass
+        ink: { 950: '#3a0a1e', 900: '#2b0615', 800: '#47102a', 700: '#571834', 600: '#6e2746' },
+        ivory: { DEFAULT: '#fff1ec', dim: '#e9c6c6', mute: '#cb9ba6' },
+        gold: { DEFAULT: '#ffc83d', soft: '#ffdb7d', deep: '#e0a21c' },
+        bronze: { DEFAULT: '#ff8a6b', deep: '#a8432c', soft: '#ffb8a3' },
+        strings: '#ff9a4d', woodwinds: '#7cc6e8', brass: '#ffc83d', percussion: '#f7a8c9',
       },
       fontFamily: {
-        serif: ['"Cormorant Garamond"', 'Georgia', '"Times New Roman"', 'serif'],
-        sans: ['Inter', 'system-ui', '-apple-system', '"Segoe UI"', 'sans-serif'],
+        display: ['Anybody', '"Arial Narrow"', 'Arial', 'sans-serif'],
+        sans: ['"Familjen Grotesk"', 'system-ui', '-apple-system', '"Segoe UI"', 'sans-serif'],
       },
-      keyframes: {
-        pulseRing: { '0%': { transform: 'scale(1)', opacity: '.6' }, '100%': { transform: 'scale(1.9)', opacity: '0' } },
-        fadeUp: { '0%': { opacity: '0', transform: 'translateY(12px)' }, '100%': { opacity: '1', transform: 'none' } },
-      },
-      animation: { pulseRing: 'pulseRing 1.6s ease-out infinite', fadeUp: 'fadeUp .7s ease-out both' },
+      keyframes: { pulseRing: { '0%': { transform: 'scale(1)', opacity: '.8' }, '100%': { transform: 'scale(1.9)', opacity: '0' } } },
+      animation: { pulseRing: 'pulseRing .7s cubic-bezier(.22,1,.36,1) both' },
     },
   },
   plugins: [],

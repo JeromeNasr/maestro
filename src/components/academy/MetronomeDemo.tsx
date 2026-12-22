@@ -38,16 +38,16 @@ export function MetronomeDemo() {
     <div className="grid items-center gap-6 sm:grid-cols-[minmax(0,150px)_1fr]">
       <div className="relative mx-auto h-44 w-28" role="img" aria-label={`Metronome at ${bpm} beats per minute`}>
         <svg viewBox="0 0 100 150" className="h-full w-full">
-          <path d="M20 146 L36 14 H64 L80 146 Z" fill="#1a1714" stroke="#c4a35a" strokeOpacity=".5" />
+          <path d="M20 146 L36 14 H64 L80 146 Z" fill="#2b0615" stroke="#ffc83d" strokeOpacity=".5" />
           <g style={{ transformOrigin: '50px 134px', animation: `swing ${60 / bpm}s ease-in-out infinite alternate` }}>
-            <line x1="50" y1="134" x2="50" y2="22" stroke="#f3ecdc" strokeWidth="2" strokeLinecap="round" />
-            <rect x="44" y="52" width="12" height="16" rx="2" fill="#c4a35a" />
+            <line x1="50" y1="134" x2="50" y2="22" stroke="#fff1ec" strokeWidth="2" strokeLinecap="round" />
+            <rect x="44" y="52" width="12" height="16" rx="2" fill="#ffc83d" />
           </g>
-          <circle cx="50" cy="134" r="4" fill="#c4a35a" />
+          <circle cx="50" cy="134" r="4" fill="#ffc83d" />
         </svg>
       </div>
       <div className="space-y-3">
-        <p className="font-serif text-4xl italic text-gold">{name}</p>
+        <p className="font-display text-4xl text-gold">{name}</p>
         <label className="flex items-center gap-3 text-sm text-ivory-dim">
           Tempo
           <input type="range" min={40} max={180} value={bpm} onChange={(e) => setBpm(Number(e.target.value))} aria-label="Metronome tempo in beats per minute" className="min-w-0 flex-1 accent-gold" />

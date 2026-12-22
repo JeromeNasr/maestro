@@ -48,6 +48,8 @@ export interface SessionRecord {
     intervalCv: number | null
     /** [seconds into the piece, bpm], ≤ 120 samples, for the history chart. */
     series: [number, number][]
+    /** MEASURED: loudness asked for (0–1) at each point of `series`. Absent in recordings made before it was kept. */
+    levels?: number[]
   }
   /** Null when the left hand was never tracked during playback. */
   dynamics: {

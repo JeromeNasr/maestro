@@ -102,7 +102,7 @@ export class InstrumentPreview {
   }
 
   /** Start one note (call `load(id)` first). `velocity` 0–1 chooses the layer of a drum. Returns its length in seconds. */
-  note(id: InstrumentId, midi: number, when: number, seconds: number, velocity = 0.7): number {
+  note(id: InstrumentId, midi: number, when: number, seconds: number, velocity = 0.7, volume = 1): number {
     const ctx = this.context()
     const entry = this.manifest?.instruments[id]
     if (!entry) return 0
@@ -119,7 +119,7 @@ export class InstrumentPreview {
       src.loopEnd = s.loopEnd
       rate = playbackRate(midi, s.root, s.cents)
       tail = entry.release
-      const peak = 0.55
+      const peak = 0.55 * volume
       out.gain.setValueAtTime(0.0001, when)
       out.gain.linearRampToValueAtTime(peak, when + 0.04)
       out.gain.setValueAtTime(peak, when + Math.max(0.05, seconds))
@@ -130,7 +130,7 @@ export class InstrumentPreview {
       src.buffer = this.buffers.get(layer.file) ?? null
       if (v.root !== null) rate = playbackRate(midi, v.root, v.cents)
       seconds = layer.duration
-      out.gain.setValueAtTime(0.25 + 0.55 * velocity, when)
+      out.gain.setValueAtTime((0.25 + 0.55 * velocity) * volume, when)
     }
     src.playbackRate.value = rate
     src.connect(out)
@@ -166,6 +166,29 @@ export class InstrumentPreview {
       this.timers.push(setTimeout(resolve, 50 + notes.length * gap * 1000 + 400))
     })
     if (my === this.token) opts.onNote?.(null)
+  }
+
+  /**
+   * Several instruments together. `onStart(index)` is called as each note begins and `onEnd` when the last one has faded. The gain is
+   * shared out between the voices, so a full chord cannot clip.
+   */
+  async playTogether(notes: readonly { id: InstrumentId; midi: number; at: number; seconds: number }[], opts: { onStart?: (i: number) => void; onEnd?: () => void } = {}): Promise<void> {
+    this.stop()
+    const my = this.token
+    const ids = [...new Set(notes.map((n) => n.id))]
+    await Promise.all(ids.map((id) => this.load(id)))
+    if (my !== this.token) return
+    const ctx = this.context()
+    await ctx.resume()
+    const t0 = ctx.currentTime + 0.08
+    const share = 1.5 / Math.max(1.5, ids.length)
+    let end = 0
+    notes.forEach((n, i) => {
+      this.note(n.id, n.midi, t0 + n.at, n.seconds, 0.8, share)
+      end = Math.max(end, n.at + n.seconds)
+      if (opts.onStart) this.timers.push(setTimeout(() => my === this.token && opts.onStart!(i), 80 + n.at * 1000))
+    })
+    this.timers.push(setTimeout(() => my === this.token && opts.onEnd?.(), 80 + end * 1000))
   }
 
   close(): void {

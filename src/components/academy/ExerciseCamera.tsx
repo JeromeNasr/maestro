@@ -42,7 +42,7 @@ export function ExerciseCamera({ input }: { input: GestureInput }) {
         ) : (
           <button className="btn btn-gold !py-2" onClick={() => void session.startCamera()}>{snap.status === 'error' ? 'Try again' : 'Enable camera'}</button>
         )}
-        {live && <span className="text-xs text-ivory-mute">Left {snap.left.status === 'tracking' ? '✓' : '—'} · Right {snap.right.status === 'tracking' ? '✓' : '—'}</span>}
+        {live && <span className="text-xs text-ivory-mute">Left {snap.left.status === 'tracking' ? '✓' : '—'} , right {snap.right.status === 'tracking' ? '✓' : '—'}</span>}
       </div>
     </div>
   )

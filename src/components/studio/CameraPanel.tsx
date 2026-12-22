@@ -17,7 +17,10 @@ const CAMERA_BUSY = ['requesting-permission', 'loading-model', 'running', 'pause
 
 export function CameraPanel({ conducting }: { conducting: ConductingSession }) {
   const session = conducting.vision
-  const snap = useVision(conducting)
+  const snap = useVision(conducting, (v) => ({
+    source: v.source, status: v.status, error: v.error, videoSize: v.videoSize, calibration: v.calibration, calibrated: v.handedness.origin === 'calibration',
+    nobody: !v.left.confidence && !v.right.confidence && v.left.status === 'lost' && v.right.status === 'lost',
+  }))
   const cfg = useStore(gestureSettings)
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -43,19 +46,22 @@ export function CameraPanel({ conducting }: { conducting: ConductingSession }) {
         drawBaton(ctx, c.width, c.height, cur, session.baton, showMaskRef.current)
       }
     }
-    let skip = false
-    const loop = () => {
-      // Lite mode redraws the overlay every other display frame
-      skip = isLite() ? !skip : false
-      if (cur && !skip) paint()
+    let last = 0
+    const loop = (now: number) => {
+      raf = 0
+      if (!cur) return // no camera: nothing to redraw until the next frame arrives
+      if (!isLite() || now - last > 48) {
+        last = now
+        paint()
+      }
       raf = requestAnimationFrame(loop)
     }
     const unsub = session.onFrame((frame) => {
       prev = frame ? cur : null
       cur = frame
       if (!frame) paint()
+      else if (!raf) raf = requestAnimationFrame(loop)
     })
-    raf = requestAnimationFrame(loop)
     return () => {
       cancelAnimationFrame(raf)
       unsub()
@@ -80,13 +86,13 @@ export function CameraPanel({ conducting }: { conducting: ConductingSession }) {
   const calActive = snap.calibration.step !== 'idle'
 
   return (
-    <section className="panel overflow-hidden" aria-labelledby="cam-h">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b hairline px-4 py-3">
-        <h2 id="cam-h" className="font-sans text-sm font-medium tracking-wide">Camera &amp; hand tracking</h2>
-        {isDemo ? <StatusTag kind="demo">Demonstration · synthetic hands</StatusTag> : running ? <StatusTag kind="measured">Live camera</StatusTag> : <StatusTag kind="neutral">Camera off</StatusTag>}
+    <section className="panel cam-panel overflow-hidden" data-live={running || isDemo ? '' : undefined} aria-labelledby="cam-h">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <h2 id="cam-h" className="panel-title">Camera &amp; hand tracking</h2>
+        {isDemo ? <StatusTag kind="demo">Synthetic hands</StatusTag> : running ? <StatusTag kind="measured">Live camera</StatusTag> : <StatusTag kind="neutral">Camera off</StatusTag>}
       </header>
 
-      <div className="relative bg-ink-950" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
+      <div className="cam-view relative bg-ink-950" style={{ aspectRatio: `${size.width} / ${size.height}` }}>
         {/* Mirrored preview. The overlay canvas is NOT mirrored: landmarks are already in display (mirrored) space. */}
         <video ref={videoRef} muted playsInline aria-label="Camera preview" className={`absolute inset-0 h-full w-full -scale-x-100 object-fill ${isCamera && (status === 'running' || status === 'paused') ? '' : 'invisible'}`} />
         <canvas
@@ -100,46 +106,43 @@ export function CameraPanel({ conducting }: { conducting: ConductingSession }) {
         />
 
         {isDemo && (
-          <div className="absolute inset-0 -z-0 bg-[linear-gradient(rgba(196,163,90,.06)_1px,transparent_1px),linear-gradient(90deg,rgba(196,163,90,.06)_1px,transparent_1px)] bg-[size:10%_10%]" aria-hidden="true" />
-        )}
-        {isDemo && (
-          <p className="absolute left-3 top-3 rounded-sm border border-bronze bg-ink-950/80 px-2 py-1 text-[11px] uppercase tracking-widest text-bronze-soft">
-            Demonstration — synthetic hands, not detected from a camera
+          <p className="absolute left-3 top-3 text-sm text-bronze-soft">
+            Synthetic hands, not from a camera
           </p>
         )}
 
         {status === 'idle' && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-            <p className="font-serif text-2xl text-ivory">Camera is off</p>
+            <p className="font-display text-2xl font-bold">Camera is off</p>
             <p className="max-w-sm text-sm text-ivory-dim">
-              The camera is requested only when you press Enable camera. Video is processed in your browser and is never uploaded.
+              It is asked for only when you press Enable camera. The video is read in your browser and never uploaded.
             </p>
           </div>
         )}
         {(status === 'requesting-permission' || status === 'loading-model') && (
-          <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-ink-950/70 p-6 text-center">
-            <p className="font-serif text-2xl">{status === 'requesting-permission' ? 'Waiting for camera permission…' : 'Loading hand-tracking model…'}</p>
+          <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-ink-950 p-6 text-center">
+            <p className="font-display text-2xl font-bold">{status === 'requesting-permission' ? 'Waiting for camera permission…' : 'Loading hand-tracking model…'}</p>
             <p className="max-w-sm text-sm text-ivory-dim">
               {status === 'requesting-permission' ? 'Your browser should be asking you to allow camera access.' : 'First load can take a few seconds. Processing stays on this device.'}
             </p>
           </div>
         )}
         {status === 'error' && snap.error && (
-          <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink-950/90 p-6 text-center">
-            <p className="font-serif text-2xl">{snap.error.title}</p>
+          <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink-950 p-6 text-center">
+            <p className="font-display text-2xl font-bold">{snap.error.title}</p>
             <p className="max-w-md text-sm leading-relaxed text-ivory-dim">{snap.error.message}</p>
           </div>
         )}
-        {running && !snap.left.confidence && !snap.right.confidence && snap.left.status === 'lost' && snap.right.status === 'lost' && !calActive && (
-          <p role="status" className="absolute inset-x-0 bottom-3 text-center text-xs uppercase tracking-widest text-ivory-mute">No hands detected — raise your hands into view</p>
+        {running && snap.nobody && !calActive && (
+          <p role="status" className="absolute inset-x-0 bottom-3 text-center text-sm font-medium">No hands detected. Raise them into view.</p>
         )}
 
         <CalibrationPanel state={snap.calibration} onCancel={() => session.cancelCalibration()} onRetry={() => session.startCalibration()} />
       </div>
 
-      <TrackingStatus snap={snap} />
+      <TrackingStatus session={conducting} />
 
-      <div className="flex flex-wrap items-center gap-3 border-t hairline p-4">
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-4">
         {cameraBusy || status === 'error' && isCamera ? (
           <button className="btn btn-ghost" onClick={() => session.stop()}>{status === 'error' ? 'Dismiss' : 'Stop camera'}</button>
         ) : null}
@@ -156,7 +159,7 @@ export function CameraPanel({ conducting }: { conducting: ConductingSession }) {
         >
           {calActive ? 'Cancel calibration' : 'Calibrate'}
         </button>
-        {snap.handedness.origin === 'calibration' && !calActive && (
+        {snap.calibrated && !calActive && (
           <button className="btn btn-ghost" onClick={() => session.clearCalibration()} title="Forget the saved left/right validation and hand ranges">
             Clear calibration
           </button>
@@ -168,30 +171,35 @@ export function CameraPanel({ conducting }: { conducting: ConductingSession }) {
             Virtual conductor
           </button>
         )}
+      </div>
+      <details className="px-4 pb-4 text-sm">
+        <summary className="text-ivory-dim hover:text-ivory">Camera settings</summary>
+        <div className="mt-3 space-y-3">
         <CameraPicker disabled={isDemo || status === 'requesting-permission' || status === 'loading-model'} active={isCamera && (status === 'running' || status === 'paused')} restart={() => { session.stop(); void session.startCamera() }} />
-        <label className="ml-auto flex items-center gap-3 text-xs text-ivory-mute">
+        <label className="flex items-center gap-3 text-ivory-dim">
           Sensitivity
           <input
             type="range" min={0.5} max={1.5} step={0.05} value={cfg.tracking.sensitivity}
             onChange={(e) => gestureSettings.set((c) => ({ ...c, tracking: { ...c.tracking, sensitivity: Number(e.target.value) } }))}
             aria-label="Tracking sensitivity" aria-valuetext={`${cfg.tracking.sensitivity.toFixed(2)}× — detection threshold ${Math.round((cfg.tracking.minDetectionConfidence / cfg.tracking.sensitivity) * 100)}%`}
-            className="accent-gold"
+            className="min-w-0 flex-1"
           />
           <span className="w-9 tabular-nums text-ivory-dim">{cfg.tracking.sensitivity.toFixed(2)}×</span>
         </label>
-        <label className="flex items-center gap-2 text-xs text-ivory-mute">
+        <label className="flex flex-wrap items-center gap-2 text-ivory-dim">
           Left/right labels
           <select
             value={cfg.tracking.handednessMode}
             onChange={(e) => gestureSettings.set((c) => ({ ...c, tracking: { ...c.tracking, handednessMode: e.target.value as typeof c.tracking.handednessMode } }))}
-            className="rounded-sm border border-ivory/15 bg-ink-900 px-2 py-1 text-ivory-dim"
+            className="field min-w-0 px-2 py-1"
           >
             <option value="auto">Auto (verify by calibration)</option>
             <option value="as-reported">Force: as reported</option>
             <option value="swapped">Force: swapped</option>
           </select>
         </label>
-      </div>
+        </div>
+      </details>
     </section>
   )
 }
@@ -213,12 +221,12 @@ function CameraPicker({ disabled, active, restart }: { disabled: boolean; active
   }, [active]) // names appear after permission, i.e. when the camera becomes active
   if (options.length < 2 && !chosen) return null // nothing to choose between
   return (
-    <label className="flex items-center gap-2 text-xs text-ivory-mute">
+    <label className="flex flex-wrap items-center gap-2 text-ivory-dim">
       Camera
       <select
         value={options.some((o) => o.deviceId === chosen) ? chosen : ''} disabled={disabled}
         onChange={(e) => { chosenCamera.set(e.target.value); if (active) restart() }}
-        className="max-w-[12rem] rounded-sm border border-ivory/15 bg-ink-900 px-2 py-1 text-ivory-dim"
+        className="max-w-[12rem] field min-w-0 px-2 py-1"
       >
         <option value="">Default</option>
         {options.map((o) => <option key={o.deviceId} value={o.deviceId}>{o.label}</option>)}

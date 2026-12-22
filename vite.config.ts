@@ -14,7 +14,12 @@ const CSP = "connect-src 'self' blob: data: ws://localhost:* ws://127.0.0.1:* ht
 const precacheList = (): Plugin => ({
   name: 'maestro-precache-list',
   generateBundle(_o, bundle) {
-    const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !/detector\.worker/.test(f)).map((f) => `/${f}`)
+    // Tone.js is only the fallback synth: not worth 340 kB of everybody's disk
+    const isTone = (f: string) => {
+      const c = bundle[f]
+      return c.type === 'chunk' && c.moduleIds.some((m) => m.includes('/node_modules/tone/'))
+    }
+    const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && !/detector\.worker/.test(f) && !isTone(f)).map((f) => `/${f}`)
     this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify(files) })
   },
 })
@@ -26,12 +31,6 @@ export default defineConfig({
   worker: { format: 'iife' },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   test: {
-    // react-router ships dual ESM/CJS builds; under Node, 'react-router' and 'react-router/dom' can resolve to different
-    // copies (two router contexts). Pin both to the ESM build so tests share one instance. Browser builds are unaffected.
-    alias: [
-      { find: /^react-router\/dom$/, replacement: fileURLToPath(new URL('./node_modules/react-router/dist/development/dom-export.mjs', import.meta.url)) },
-      { find: /^react-router$/, replacement: fileURLToPath(new URL('./node_modules/react-router/dist/development/index.mjs', import.meta.url)) },
-    ],
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],

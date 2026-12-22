@@ -9,6 +9,7 @@ import { DynamicsDemo } from '@/components/academy/DynamicsDemo'
 import { FrameGuide } from '@/components/academy/FrameGuide'
 import { PatternDemo } from '@/components/academy/PatternDemo'
 import { MetronomeDemo } from '@/components/academy/MetronomeDemo'
+import { InnerPulse } from '@/components/academy/InnerPulse'
 import { Quiz } from '@/components/academy/Quiz'
 import { StageDemo } from '@/components/academy/StageDemo'
 import { TapTempoExercise } from '@/components/academy/TapTempoExercise'
@@ -42,7 +43,7 @@ function Exercise({ lessonId, def }: { lessonId: string; def: ExerciseDef }) {
           {def.requiresCamera && <StatusTag kind="neutral">Needs camera</StatusTag>}
         </div>
       </header>
-      {r && <p className="mt-2 text-xs text-ivory-mute" data-testid={`record-${def.id}`}>{r.passed ? 'Passed' : 'Not passed yet'} · best {Math.round(r.bestScore)} · {r.attempts} attempt{r.attempts === 1 ? '' : 's'}</p>}
+      {r && <p className="mt-2 text-xs text-ivory-mute" data-testid={`record-${def.id}`}>{r.passed ? 'Passed' : 'Not passed yet'}, best {Math.round(r.bestScore)}, {r.attempts} attempt{r.attempts === 1 ? '' : 's'}</p>}
       <div className="mt-4">
         {def.kind === 'tap-tempo' ? (
           <TapTempoExercise lessonId={lessonId} def={def} />
@@ -66,13 +67,12 @@ export function Academy() {
   const read = getLessonProgress(progress, lesson.id).read
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
-      <p className="eyebrow">Conducting Academy</p>
-      <h1 className="mt-3 text-5xl">Learn the language of the baton</h1>
-      <p className="mt-4 max-w-2xl text-ivory-dim">Read, watch the patterns, test yourself, then practise. Progress is saved in this browser and counts only what you have actually done.</p>
+    <section className="mx-auto max-w-[90rem] px-4 pb-24 pt-10 sm:px-8">
+      <h1 className="text-[clamp(1.6rem,8.4vw,3.75rem)]">Learn the language of the baton</h1>
+      <p className="mt-5 max-w-2xl text-lg text-ivory-dim">Read, watch the patterns, test yourself, then practise. Progress is saved in this browser and counts only what you have actually done.</p>
       <p className="mt-3 text-sm text-ivory-dim" data-testid="course-progress">
         {course.lessonsComplete} of {course.lessonsTotal} lessons complete
-        {' · '}
+        {' '}
         {confirmReset ? (
           <>
             <button className="text-gold-soft hover:text-gold" onClick={() => { resetAcademyProgress(); setConfirmReset(false) }}>Confirm: erase all progress</button>{' '}
@@ -85,17 +85,17 @@ export function Academy() {
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[280px_1fr]">
         <nav aria-label="Lessons">
-          <ul className="space-y-1 border-l hairline">
+          <ul className="space-y-1">
             {LESSONS.map((l, i) => {
               const s = course.statuses[i]
               return (
                 <li key={l.id}>
                   <button
                     onClick={() => setId(l.id)} aria-current={l.id === id ? 'true' : undefined}
-                    className={`-ml-px flex w-full items-center justify-between gap-2 border-l-2 px-4 py-2 text-left text-sm transition-colors ${l.id === id ? 'border-gold text-gold' : 'border-transparent text-ivory-dim hover:text-ivory'}`}
+                    className={`flex w-full items-center justify-between gap-2 rounded-md px-3.5 py-2 text-left ${l.id === id ? 'bg-ivory text-ink-950' : 'text-ivory-dim hover:bg-ink-700 hover:text-ivory'}`}
                   >
-                    <span><span className="mr-2 text-ivory-mute">{String(i + 1).padStart(2, '0')}</span>{l.title}</span>
-                    <span className="shrink-0 text-xs text-ivory-mute" aria-label={s.complete ? 'complete' : `${s.requiredDone} of ${s.requiredTotal} done`}>{s.complete ? '✓' : `${s.requiredDone}/${s.requiredTotal}`}</span>
+                    <span>{l.title}</span>
+                    <span className="shrink-0 text-sm tabular-nums" aria-label={s.complete ? 'complete' : `${s.requiredDone} of ${s.requiredTotal} done`}>{s.complete ? '✓' : `${s.requiredDone}/${s.requiredTotal}`}</span>
                   </button>
                 </li>
               )
@@ -106,16 +106,15 @@ export function Academy() {
         <article className="min-w-0 space-y-8">
           <p className="sr-only" role="status">Showing lesson: {lesson.title}</p>
           <header>
-            <h2 className="text-4xl">{lesson.title}</h2>
-            <p className="mt-1 text-gold-soft">{lesson.summary}</p>
+            <h2 className="text-3xl sm:text-4xl">{lesson.title}</h2>
+            <p className="mt-2 text-lg text-gold-soft">{lesson.summary}</p>
           </header>
-          <div className="max-w-2xl space-y-4 leading-relaxed text-ivory-dim">
+          <div className="max-w-2xl space-y-4 text-lg leading-relaxed text-ivory-dim">
             {lesson.body.map((p, i) => <p key={i}>{p}</p>)}
             {lesson.points && <ul className="list-disc space-y-1 pl-5 text-sm marker:text-gold">{lesson.points.map((p) => <li key={p}>{p}</li>)}</ul>}
           </div>
           {lesson.demo && (
             <div className="panel p-5">
-              <p className="eyebrow mb-4">Interactive demonstration</p>
               <Demo kind={lesson.demo} />
             </div>
           )}
@@ -128,11 +127,11 @@ export function Academy() {
           {lesson.exercises.map((e) => <Exercise key={`${lesson.id}/${e.id}`} lessonId={lesson.id} def={e} />)}
 
           <aside aria-label="Lesson progress" className="border-t hairline pt-5" data-testid="lesson-progress">
-            <p className="eyebrow mb-3">This lesson</p>
+            <h3 className="mb-3 text-lg">This lesson</h3>
             <ul className="space-y-1 text-sm">
               {status.items.map((it) => (
                 <li key={it.key} className={it.done ? 'text-gold' : 'text-ivory-dim'}>
-                  {it.done ? '✓' : '○'} {it.label}{!it.required ? ' (optional)' : ''}{it.requiresCamera ? ' · camera' : ''}
+                  {it.done ? '✓' : '○'} {it.label}{!it.required ? ' (optional)' : ''}{it.requiresCamera ? ', with camera' : ''}
                 </li>
               ))}
             </ul>
@@ -140,6 +139,7 @@ export function Academy() {
           </aside>
         </article>
       </div>
+      <InnerPulse />
     </section>
   )
 }

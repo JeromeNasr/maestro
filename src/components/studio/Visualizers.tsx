@@ -1,4 +1,3 @@
-import { SECTIONS } from '@/orchestra/sections'
 import { DYNAMIC_MARKS, markForLevel } from '@/gesture/dynamicsMapper'
 import type { DynamicsTrend } from '@/gesture/types'
 
@@ -11,13 +10,13 @@ export function DynamicsMeter({ level = null, trend = 'steady' }: { level?: numb
         {DYNAMIC_MARKS.map((m, i) => (
           <div key={m} className="flex flex-1 flex-col items-center gap-1.5">
             <div className="flex h-16 w-full items-end">
-              <div className={`w-full rounded-sm transition-all duration-300 ${i <= active ? 'bg-gold' : 'bg-ink-600'}`} style={{ height: `${28 + i * 14}%` }} />
+              <div className={`w-full rounded-md ${i <= active ? 'bg-gold' : 'bg-ink-600'}`} style={{ height: `${28 + i * 14}%` }} />
             </div>
-            <span className={`font-serif text-sm italic ${i === active ? 'text-gold' : 'text-ivory-mute'}`}>{m}</span>
+            <span className={`font-display text-sm ${i === active ? 'text-gold' : 'text-ivory-mute'}`}>{m}</span>
           </div>
         ))}
       </div>
-      {level !== null && trend !== 'steady' && <p className="mt-1 text-center text-xs text-gold-soft">{trend === 'crescendo' ? 'cresc. ↗' : 'dim. ↘'}</p>}
+      {level !== null && trend !== 'steady' && <p className="mt-1 text-sm text-gold-soft">{trend}</p>}
     </div>
   )
 }
@@ -29,26 +28,10 @@ export function DynamicsMeter({ level = null, trend = 'steady' }: { level?: numb
 export function BeatPulse({ beats, beat, seq, confident = true }: { beats: number; beat: number | null; seq: number | null; confident?: boolean }) {
   return (
     <div className="relative flex h-24 items-center justify-center gap-3" role="img" aria-label={beat === null ? 'Beat indicator: waiting' : `Beat ${beat} of ${beats}`}>
-      {seq !== null && <span key={seq} className="pointer-events-none absolute h-10 w-10 animate-pulseRing rounded-full border border-gold" />}
+      {seq !== null && <span key={seq} className="pointer-events-none absolute h-10 w-10 animate-pulseRing rounded-full border-2 border-gold" />}
       {Array.from({ length: beats }, (_, i) => (
-        <span key={i} className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs transition-colors duration-150 ${beat === i + 1 ? (confident ? 'border-gold bg-gold text-ink-950' : 'border-gold/60 bg-gold/40 text-ink-950') : 'border-ivory/20 text-ivory-mute'}`}>{i + 1}</span>
+        <span key={i} className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${beat === i + 1 ? (confident ? 'bg-gold text-ink-950' : 'bg-gold-deep text-ink-950') : 'bg-ink-700 text-ivory-dim'}`}>{i + 1}</span>
       ))}
     </div>
-  )
-}
-
-/** Live output level of each orchestra section (read from the real audio). */
-export function SectionLevels({ levels }: { levels: Record<string, number> }) {
-  return (
-    <ul className="space-y-2" aria-label="Section activity">
-      {SECTIONS.map((s) => (
-        <li key={s.id} className="flex items-center gap-2">
-          <span className="w-[72px] shrink-0 text-[11px] text-ivory-mute">{s.label}</span>
-          <div className="h-3 min-w-0 flex-1 rounded-sm bg-ink-700">
-            <div className="bar h-full w-full rounded-sm bg-bronze" style={{ transform: `scaleX(${Math.round((levels[s.id] ?? 0) * 100) / 100})` }} />
-          </div>
-        </li>
-      ))}
-    </ul>
   )
 }

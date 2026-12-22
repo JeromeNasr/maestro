@@ -436,3 +436,62 @@ describe('ConductingSession — unrecognised gestures are explained', () => {
     for (const reason of ['too-small', 'too-slow', 'too-brief', 'too-soon', 'off-pattern', 'awaiting-downbeat']) expect(REJECT_HINT[reason], reason).toBeTruthy()
   })
 })
+
+describe('ConductingSession — encore', () => {
+  const played = (b: FakeBackend, from: number, t0: number) => b.notes.slice(from).map((n) => ({ beat: n.beat, midi: n.midi, at: n.timeSec - t0, v: n.velocity }))
+
+  it('plays the last performance again as it was conducted: same notes, same timing, same mix changes', async () => {
+    const r = await ready()
+    await r.session.enableAudio()
+    r.session.startDemo()
+    r.session.setDemoBpm(112)
+    r.session.mixer.setVolume('brass', 0.5)
+    const t0 = r.backend.now
+    await r.session.start()
+    r.run(8)
+    r.session.setDemoBpm(70)
+    r.session.mixer.setVolume('brass', 0.2)
+    r.run(10)
+    r.session.stop()
+    const first = played(r.backend, 0, t0)
+    expect(r.session.snapshot.encoreSec).toBeGreaterThan(15)
+    expect(r.saved).toHaveLength(1)
+
+    r.session.mixer.setVolume('brass', 0.9) // the listener's own setting now
+    r.session.setDemoBpm(180) // hands that wave wildly during the encore must not matter
+    const from = r.backend.notes.length
+    const t1 = r.backend.now
+    expect(await r.session.playEncore()).toBe(true)
+    expect(r.session.snapshot.encore).toBe(true)
+    expect(r.session.mixer.state.sections.brass.volume).toBe(0.5)
+    r.run(12)
+    expect(r.session.mixer.state.sections.brass.volume).toBe(0.2)
+    const second = played(r.backend, from, t1)
+    expect(second.length).toBeGreaterThan(30)
+    second.forEach((n, i) => {
+      expect([n.beat, n.midi]).toEqual([first[i].beat, first[i].midi])
+      expect(Math.abs(n.at - first[i].at)).toBeLessThan(0.08)
+      expect(n.v).toBeCloseTo(first[i].v, 1)
+    })
+    r.session.stop()
+    expect(r.session.snapshot.encore).toBe(false)
+    expect(r.session.mixer.state.sections.brass.volume).toBe(0.9) // given back
+    expect(r.saved).toHaveLength(1) // an encore is not a new performance
+  })
+
+  it('is offered only for the piece it belongs to, and not after a few seconds of music', async () => {
+    const r = await ready()
+    await r.session.enableAudio()
+    await r.session.start()
+    r.run(2)
+    r.session.stop()
+    expect(r.session.snapshot.encoreSec).toBeNull()
+    await r.session.start()
+    r.run(6)
+    r.session.stop()
+    expect(r.session.snapshot.encoreSec).not.toBeNull()
+    await r.session.selectComposition('evening-minuet')
+    expect(r.session.snapshot.encoreSec).toBeNull()
+    expect(await r.session.playEncore()).toBe(false)
+  })
+})

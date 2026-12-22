@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link } from '@/lib/router'
 import { COMPOSITIONS, getComposition, searchCompositions } from '@/library/compositions'
 import { selectComposition, selectedCompositionId } from '@/library/selection'
 import { useStore } from '@/lib/store'
@@ -15,22 +15,21 @@ export function Library() {
   const selected = getComposition(selectedId)
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
-      <p className="eyebrow">Composition library</p>
-      <h1 className="mt-3 text-5xl">Choose your repertoire</h1>
-      <p className="mt-4 max-w-2xl text-ivory-dim">
+    <section className="mx-auto max-w-[90rem] px-4 pb-24 pt-10 sm:px-8">
+      <h1 className="text-[clamp(1.6rem,8.4vw,3.75rem)]">Choose your repertoire</h1>
+      <p className="mt-5 max-w-2xl text-lg text-ivory-dim">
         Every piece here has a licence we have checked, shown under “Source & licence”. The two famous ones still missing are listed at the end with the reason.
       </p>
 
-      <div className="mt-10 flex flex-col gap-4 border-y hairline py-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <label className="flex-1 sm:max-w-md">
           <span className="sr-only">Search compositions</span>
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search title, composer, period, meter…"
-            className="w-full rounded-sm border border-ivory/15 bg-ink-900 px-4 py-2.5 text-sm text-ivory placeholder:text-ivory-mute"
+            placeholder="Title, composer, period or meter"
+            className="field w-full px-4 py-2.5 placeholder:text-ivory-mute"
           />
         </label>
         <div className="flex items-center gap-4 text-sm">
@@ -50,9 +49,9 @@ export function Library() {
       {results.length === 0 ? (
         <p className="py-20 text-center text-ivory-dim">No compositions match “{query}”.</p>
       ) : (
-        <div className="mt-4 border-b hairline">
-          {results.map((c, i) => (
-            <CompositionCard key={c.id} number={i + 1} composition={c} selected={c.id === selectedId} onSelect={selectComposition} />
+        <div className="mt-6 space-y-3">
+          {results.map((c) => (
+            <CompositionCard key={c.id} composition={c} selected={c.id === selectedId} onSelect={selectComposition} />
           ))}
         </div>
       )}
@@ -81,7 +80,7 @@ function OwnFile() {
     }
   }
   return (
-    <div className="mt-6 flex flex-wrap items-center gap-3 border border-dashed border-ivory/20 p-4 text-sm" data-testid="own-file">
+    <div className="mt-4 flex flex-wrap items-center gap-4 rounded-md bg-ink-900 p-4 text-sm" data-testid="own-file">
       <button type="button" className="btn btn-ghost !py-2" disabled={busy} onClick={() => input.current?.click()}>Conduct your own MIDI file</button>
       <input ref={input} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" className="sr-only" aria-label="MIDI file" onChange={(e) => void pick(e.target.files?.[0])} />
       <span role="status" className="min-w-0 flex-1 text-ivory-mute">{msg || 'A .mid file from your device (up to 2 MB). It is read in this tab and never uploaded; make sure you may use it.'}</span>

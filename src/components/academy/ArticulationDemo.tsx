@@ -60,12 +60,12 @@ export function ArticulationDemo() {
   const c = COPY[kind]
   return (
     <div className="grid gap-6 sm:grid-cols-[minmax(0,260px)_1fr]">
-      <svg viewBox="0 0 100 100" className="aspect-square w-full rounded-sm border hairline bg-ink-950" role="img" aria-label={`Baton tip path for ${kind}`}>
-        <line x1="20" y1="82" x2="80" y2="82" stroke="#c4a35a" strokeOpacity=".4" strokeDasharray="2 2" />
-        <text x="82" y="85" fontSize="5" fill="#c9c0ad">ictus</text>
-        <path d={trail} fill="none" stroke="#c4a35a" strokeOpacity=".35" strokeWidth="1.2" />
-        <line x1="50" y1="96" x2="50" y2={y} stroke="#f3ecdc" strokeWidth="1.6" strokeLinecap="round" />
-        <circle cx="50" cy={y} r="3" fill="#c4a35a" />
+      <svg viewBox="0 0 100 100" className="aspect-square w-full rounded-md border hairline bg-ink-950" role="img" aria-label={`Baton tip path for ${kind}`}>
+        <line x1="20" y1="82" x2="80" y2="82" stroke="#ffc83d" strokeOpacity=".4" strokeDasharray="2 2" />
+        <text x="82" y="85" fontSize="5" fill="#e9c6c6">ictus</text>
+        <path d={trail} fill="none" stroke="#ffc83d" strokeOpacity=".35" strokeWidth="1.2" />
+        <line x1="50" y1="96" x2="50" y2={y} stroke="#fff1ec" strokeWidth="1.6" strokeLinecap="round" />
+        <circle cx="50" cy={y} r="3" fill="#ffc83d" />
       </svg>
       <div className="space-y-4">
         <div role="radiogroup" aria-label="Articulation" className="flex flex-wrap gap-2">
@@ -76,14 +76,14 @@ export function ArticulationDemo() {
           ))}
         </div>
         <div aria-live="polite">
-          <h4 className="font-serif text-2xl text-gold">{c.title}</h4>
+          <h4 className="font-display text-2xl text-gold">{c.title}</h4>
           <p className="mt-1 text-sm leading-relaxed text-ivory-dim">{c.text}</p>
           <p className="mt-1 text-sm text-ivory">The orchestra answers with: {c.sound}</p>
         </div>
         <label className="flex items-center gap-3 text-sm text-ivory-dim">
           Gesture size
           <input type="range" min={0.2} max={1} step={0.01} value={size} onChange={(e) => setSize(Number(e.target.value))} className="flex-1 accent-gold" aria-label="Gesture size" />
-          <span className="w-24 text-right text-ivory">{size < 0.4 ? 'small · softer' : size < 0.75 ? 'medium · moderate' : 'large · louder'}</span>
+          <span className="w-24 text-right text-ivory">{size < 0.4 ? 'small, softer' : size < 0.75 ? 'medium, moderate' : 'large, louder'}</span>
         </label>
         <label className="flex items-center gap-3 text-sm text-ivory-dim">
           Tempo

@@ -30,14 +30,14 @@ describe('drawHands', () => {
     drawHands(m.ctx, frameOf(null, trackedHand('right', 0.7, 0.5)), 640, 480)
     expect(m.calls.arc).toBe(21)
     expect(m.calls.lineTo).toBe(21)
-    expect(m.texts).toEqual(['RIGHT 95%'])
+    expect(m.texts).toEqual(['Right 95%'])
   })
 
   it('draws both hands', () => {
     const m = mockCtx()
     drawHands(m.ctx, frameOf(trackedHand('left', 0.3, 0.5), trackedHand('right', 0.7, 0.5)), 640, 480)
     expect(m.calls.arc).toBe(42)
-    expect(m.texts).toEqual(['LEFT 95%', 'RIGHT 95%'])
+    expect(m.texts).toEqual(['Left 95%', 'Right 95%'])
   })
 
   it('draws a held (temporarily lost) hand dimmed and says so', () => {

@@ -116,15 +116,15 @@ export class CalibrationSession {
     this.samples = []
     const copy: Record<string, { title: string; instruction: string }> = {
       'handedness-right': {
-        title: 'Step 1 of 3 · Right hand',
+        title: 'Step 1 of 3: Right hand',
         instruction: 'Raise ONLY your right hand, on the right side of the preview. The preview is a mirror, so it should appear on the right. Keep it open and still.',
       },
       'handedness-left': {
-        title: 'Step 2 of 3 · Left hand',
+        title: 'Step 2 of 3: Left hand',
         instruction: 'Now lower your right hand and raise ONLY your left hand, on the left side of the preview. Keep it open and still.',
       },
       range: {
-        title: 'Step 3 of 3 · Range',
+        title: 'Step 3 of 3: Range',
         instruction: 'Move both hands slowly through your full comfortable range: high, low, left and right, as if conducting a large orchestra.',
       },
     }

@@ -8,7 +8,7 @@ import { useAudio } from './useConductingSession'
  * control has focus, where Space keeps its normal meaning.
  */
 export function EmergencyBar({ session }: { session: ConductingSession }) {
-  const { transport } = useAudio(session)
+  const transport = useAudio(session, (a) => a.transport)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
@@ -26,15 +26,16 @@ export function EmergencyBar({ session }: { session: ConductingSession }) {
   }, [session])
 
   if (transport !== 'playing' && transport !== 'paused') return null
+  const key = 'ml-1 font-sans text-xs font-medium'
   return (
-    <div role="region" aria-label="Emergency controls" className="fixed inset-x-0 bottom-0 z-30 border-t border-gold/40 bg-ink-950/95 backdrop-blur">
+    <div role="region" aria-label="Emergency controls" className="fixed inset-x-0 bottom-0 z-50 bg-ink-900">
       <div className="mx-auto flex max-w-3xl items-center justify-center gap-3 px-4 py-3">
         {transport === 'playing' ? (
-          <button className="btn btn-gold min-w-[9rem] !py-3" onClick={() => session.pause()}>Pause <kbd className="ml-1 text-[10px] opacity-70">Space</kbd></button>
+          <button className="btn btn-gold min-w-[9rem] !py-3" onClick={() => session.pause()}>Pause <kbd className={key}>Space</kbd></button>
         ) : (
-          <button className="btn btn-gold min-w-[9rem] !py-3" onClick={() => session.resume()}>Resume <kbd className="ml-1 text-[10px] opacity-70">Space</kbd></button>
+          <button className="btn btn-gold min-w-[9rem] !py-3" onClick={() => session.resume()}>Resume <kbd className={key}>Space</kbd></button>
         )}
-        <button className="btn btn-ghost min-w-[9rem] !py-3" onClick={() => session.stop()}>Stop <kbd className="ml-1 text-[10px] opacity-70">Esc</kbd></button>
+        <button className="btn btn-ghost min-w-[9rem] !py-3" onClick={() => session.stop()}>Stop <kbd className={key}>Esc</kbd></button>
       </div>
     </div>
   )

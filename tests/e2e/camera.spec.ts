@@ -32,7 +32,7 @@ test('camera pipeline makes no external network requests (video stays local)', a
   const external: string[] = []
   context.on('request', (r) => {
     const u = r.url()
-    if (!u.startsWith('http://localhost:4173') && !/fonts\.(googleapis|gstatic)\.com/.test(u)) external.push(`${r.method()} ${u}`)
+    if (!u.startsWith('http://localhost:4173')) external.push(`${r.method()} ${u}`)
   })
   await page.goto('/studio')
   await page.getByRole('button', { name: 'Enable camera' }).click()
@@ -44,7 +44,7 @@ test('camera pipeline makes no external network requests (video stays local)', a
 test('demonstration mode needs no camera', async ({ page }) => {
   await page.goto('/studio')
   await page.getByRole('button', { name: 'Virtual conductor' }).click()
-  await expect(page.getByText(/synthetic hands/).first()).toBeVisible()
+  await expect(page.getByText(/synthetic hands/i).first()).toBeVisible()
   await expect(page.getByTestId('left-status')).toContainText(/tracking/i)
   expect(await gumCalls(page)).toBe(0)
 })

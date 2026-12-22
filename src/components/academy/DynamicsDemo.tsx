@@ -16,7 +16,7 @@ export function DynamicsDemo() {
           Simulated left-hand height
           <input type="range" min={0} max={1} step={0.01} value={level} onChange={(e) => setLevel(Number(e.target.value))} className="mt-2 w-full accent-gold" />
         </label>
-        <p className="font-serif text-4xl italic text-gold" data-testid="dynamic-mark">{mark}</p>
+        <p className="font-display text-4xl text-gold" data-testid="dynamic-mark">{mark}</p>
         <p className="text-sm text-ivory-dim">{DYNAMIC_NAMES[mark]}</p>
         <p className="text-xs text-ivory-mute">A slider stands in for your hand here. No camera or sound is involved.</p>
       </div>

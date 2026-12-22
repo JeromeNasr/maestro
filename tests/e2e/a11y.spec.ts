@@ -24,6 +24,7 @@ test('studio (idle, running with the virtual conductor, and with a finished summ
   await page.getByRole('button', { name: 'Virtual conductor' }).click()
   await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(page.getByTestId('audio-status')).toContainText('Audio running')
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled({ timeout: 60_000 }) // samples loaded: only playing time counts towards a saved performance
   await page.getByText(/^Tuning/).click()
   await page.getByText('Instruments in this piece').click()
   await page.waitForTimeout(6500)

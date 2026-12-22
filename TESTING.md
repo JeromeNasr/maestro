@@ -4,7 +4,7 @@
 
 | Command | What it runs |
 |---|---|
-| `npm test` | Vitest, 39 files / 543 tests: gesture engine (stroke segmenter, pattern tracker 2/4·3/4·4/4, tempo estimator, dynamics, cues, tracking loss/recovery, false gestures) on synthetic landmark trajectories; MIDI parsing, section mapping, sequencer scheduling and tempo glide, mixer mute/solo, dynamics, audio lifecycle; session recorder, analytics, Academy progress; camera errors/cleanup; Studio UI. |
+| `npm test` | Vitest, 67+ files / 784 tests: gesture engine (stroke segmenter, pattern tracker 2/4·3/4·4/4, tempo estimator, dynamics, cues, tracking loss/recovery, false gestures) on synthetic landmark trajectories; MIDI parsing, section mapping, sequencer scheduling and tempo glide, mixer mute/solo, dynamics, audio lifecycle; session recorder, analytics, Academy progress; camera errors/cleanup; Studio UI. |
 | `npm run test:e2e` | Playwright (Chromium, fake capture device): 27 specs in the `fake-camera` project — pages, navigation, camera permission flow, calibration, Studio, audio init, demo playback, tempo affects scheduled events, dynamics change level, mute/solo, stop releases AudioContexts, sessions saved, analytics real, axe accessibility, privacy (no external requests), UI frame-rate guard. |
 | `MAESTRO_FAKE_HAND_VIDEO=<y4m> npm run test:e2e` | Optional extra project: real MediaPipe detection on a hand video through the worker. The hand video is not committed (see `LICENSES.md`). |
 | `npm run verify` | typecheck + lint + unit tests + production build. |
@@ -31,7 +31,7 @@ Use Chromium or Chrome, `npm run build && npm run preview`, open http://localhos
 14. **Tuning panel.** Adjust sensitivity/thresholds if beats are missed or spurious; note the values that work.
 15. **Mixer.** Mute/solo sections; volumes respond; meters move.
 16. **Sessions.** After a conducting session ≥5 s, Analytics lists it with measured vs estimate vs unavailable metrics; sessions with no tracked hands show unavailable, not "perfect".
-17. **Privacy.** In DevTools → Network, no request leaves localhost apart from an optional font fetch; a CSP console message about `odml.pa.googleapis.com` (blocked MediaPipe telemetry) is expected.
+17. **Privacy.** In DevTools → Network, no request leaves localhost; a CSP console message about `odml.pa.googleapis.com` (blocked MediaPipe telemetry) is expected.
 18. **Audio.** Check loudness at master max (no clipping), instrument distinctness, no clicks on start/pause/stop.
 
 Please record: browser/version, GPU/CPU delegate, FPS, handedness result, and any missed or false beats with your approximate BPM.
@@ -59,7 +59,7 @@ Still needs ears: the instrument balance, the quality of the sustain loops, timp
 
 ## Lite mode and motion (manual checks; none done on real weak hardware)
 - Footer → Performance → Lite: the paper texture, blur and drifting notes disappear; Studio camera drops to 320×240.
-- OS "reduce motion" on: no drifting notes, reveals or confetti.
+- OS "reduce motion" on: no hero animation or goal burst.
 - Academy → pass a quiz: "Bravo!" burst. Academy → Tempo lesson: metronome swings; Click makes sound. Orchestra → "Do, Re, Mi…": keys (or A S D F G H J K) sound the scale, La = 440 Hz.
 
 ## Features added late (manual checks on real hardware still needed)
@@ -69,3 +69,9 @@ Still needs ears: the instrument balance, the quality of the sustain loops, timp
 - Own MIDI: Library → "Conduct your own MIDI file" with a few different files (solo piano, a full score, a 6/8 piece).
 - No camera: press T to the beat of the music; ↑/↓ for loudness.
 - Install: in Chrome, the address-bar install icon; then go offline and open the app.
+- Stage: while music plays, only desks that are sounding light up; mute a family and its desks go dark.
+- Encore: perform for a while with clear speed changes, press Stop, then "Encore". It should speed up and slow down where you did.
+- Poster: "Save as a poster" after a performance and on Analytics; compare its shape with the tempo chart.
+- Concert view: fullscreen stage; Space, Esc and the bottom bar still work; Esc once leaves fullscreen.
+- Inner pulse (bottom of the Academy): deliberately speed up in the silence; the result should say so.
+- On a weak laptop: compare Auto, Full and Lite at the bottom of the Studio.

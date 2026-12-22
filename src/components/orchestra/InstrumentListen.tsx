@@ -74,7 +74,7 @@ export function InstrumentListen({ i, preview }: { i: InstrumentLore; preview: I
           {mode === 'range' ? 'Stop' : '↗ Play the whole range'}
         </button>
       )}
-      <span className="min-w-[4rem] font-serif text-xl tabular-nums text-gold" aria-live="off">{playing && now !== null ? noteName(now) : ''}</span>
+      <span className="min-w-[4rem] font-display text-xl tabular-nums text-gold" aria-live="off">{playing && now !== null ? noteName(now) : ''}</span>
       {mode === 'error' && <span role="alert" className="text-xs text-ivory-mute">{err}</span>}
       {limit && !playing && <span className="text-xs text-ivory-mute">Recorded range {noteName(limit[0])} – {noteName(limit[1])}</span>}
     </div>

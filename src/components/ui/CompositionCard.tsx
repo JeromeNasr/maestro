@@ -1,11 +1,10 @@
 import type { Composition } from '@/library/types'
 import { formatDuration } from '@/library/compositions'
 import { CompositionArt } from './CompositionArt'
-import { StatusTag } from './StatusTag'
 
 /** Short, honest badge for the licence of the MIDI arrangement. */
 export function licenseBadge(lic: string): string {
-  if (/^CC0/i.test(lic)) return 'Original · CC0'
+  if (/^CC0/i.test(lic)) return 'Original, CC0'
   if (/ShareAlike/i.test(lic)) return 'CC BY-SA 3.0'
   if (/Attribution/i.test(lic)) return 'CC BY 3.0'
   if (/Public Domain/i.test(lic)) return 'Public domain'
@@ -16,58 +15,36 @@ interface Props {
   composition: Composition
   selected?: boolean
   onSelect?: (id: string) => void
-  /** Position in the programme, shown as a numeral. */
-  number?: number
 }
 
-const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
-
-/** One entry of the programme, laid out like a line in a printed concert programme rather than a product card. */
-export function CompositionCard({ composition: c, selected = false, onSelect, number }: Props) {
+/** One entry of the programme. */
+export function CompositionCard({ composition: c, selected = false, onSelect }: Props) {
   const available = c.status === 'available'
+  const facts = [c.composer, c.period, c.timeSignature, c.difficulty, formatDuration(c.durationSec)]
   return (
-    <article
-      className={`group grid gap-x-8 gap-y-4 border-t py-8 transition-colors sm:grid-cols-[6rem_1fr] lg:grid-cols-[6rem_11rem_1fr_auto] ${selected ? 'border-gold/70' : 'border-ivory/10'}`}
-      aria-label={c.title}
-    >
-      <p className="hidden font-serif text-5xl italic leading-none text-gold-deep sm:block" aria-hidden="true">{number ? ROMAN[number - 1] : ''}</p>
-      <div className={`hidden aspect-[16/9] overflow-hidden border hairline lg:block ${available ? '' : 'opacity-50 grayscale'}`}>
-        <CompositionArt art={c.art} />
-      </div>
+    <article className={`grid grid-cols-[5rem_1fr] gap-x-5 gap-y-4 rounded-md p-4 sm:grid-cols-[8rem_1fr] sm:gap-x-7 lg:grid-cols-[8rem_1fr_auto] ${selected ? 'bg-ink-700' : 'bg-ink-900'} ${available ? '' : 'opacity-80'}`} aria-label={c.title}>
+      <div className={`aspect-square overflow-hidden rounded-sm ${available ? '' : 'grayscale'}`}><CompositionArt id={c.id} /></div>
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="smallcaps text-sm text-gold-soft">{c.composer}</p>
-          {available && c.midiLicense ? <StatusTag kind="neutral">{licenseBadge(c.midiLicense.license)}</StatusTag> : <StatusTag kind="neutral">Coming later</StatusTag>}
-        </div>
-        <h3 className="mt-1 text-3xl leading-tight">{c.title}</h3>
-        <p className="mt-3 max-w-xl text-sm leading-relaxed text-ivory-dim">{c.description}</p>
-        {!available && c.pendingReason && <p className="mt-3 max-w-xl text-xs text-ivory-mute">{c.pendingReason}</p>}
-        <p className="mt-4 text-xs text-ivory-mute">
-          {c.period} · {c.timeSignature} · {c.difficulty} · {formatDuration(c.durationSec)}
-        </p>
+        <h3 className="text-xl sm:text-2xl">{c.title}</h3>
+        <ul className="mt-1.5 flex flex-wrap gap-x-4 text-sm text-ivory-dim">{facts.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        <p className="mt-3 max-w-2xl text-ivory-dim">{c.description}</p>
+        {!available && c.pendingReason && <p className="mt-3 max-w-2xl text-sm text-ivory-mute">{c.pendingReason}</p>}
         {available && c.midiLicense && (
-          <details className="mt-3 text-xs text-ivory-mute">
-            <summary className="cursor-pointer text-ivory-dim hover:text-ivory">Source &amp; licence</summary>
-            <div className="mt-2 max-w-xl space-y-1 leading-relaxed">
+          <details className="mt-3 text-sm text-ivory-dim">
+            <summary className="hover:text-ivory">Source &amp; licence: {licenseBadge(c.midiLicense.license)}</summary>
+            <div className="mt-2 max-w-2xl space-y-1">
               <p>{c.midiLicense.license}</p>
               <p>{c.midiLicense.source}</p>
               {c.midiLicense.attribution && <p>{c.midiLicense.attribution}</p>}
               {c.midiLicense.notes && <p>{c.midiLicense.notes}</p>}
-              {c.midiLicense.licenseUrl && (
-                <p><a className="underline decoration-gold/50 underline-offset-2 hover:text-ivory" href={c.midiLicense.licenseUrl} target="_blank" rel="noreferrer noopener">Licence text</a></p>
-              )}
+              {c.midiLicense.licenseUrl && <p><a className="textlink" href={c.midiLicense.licenseUrl} target="_blank" rel="noreferrer noopener">Licence text</a></p>}
             </div>
           </details>
         )}
       </div>
       {onSelect && (
-        <div className="sm:col-start-2 lg:col-start-4 lg:self-center">
-          <button
-            className={`btn whitespace-nowrap ${available && !selected ? 'btn-gold' : 'btn-ghost'}`}
-            disabled={!available}
-            aria-pressed={selected}
-            onClick={() => onSelect(c.id)}
-          >
+        <div className="col-start-2 lg:col-start-3 lg:self-center">
+          <button className={`btn whitespace-nowrap ${available && !selected ? 'btn-gold' : 'btn-ghost'}`} disabled={!available} aria-pressed={selected} onClick={() => onSelect(c.id)}>
             {!available ? 'Not yet available' : selected ? 'Selected' : 'Select for studio'}
           </button>
         </div>

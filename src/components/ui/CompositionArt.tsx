@@ -1,32 +1,37 @@
 import type { Composition } from '@/library/types'
+import { FAMILY_COLOR, PAPER, VELVET_DEEP } from '@/lib/theme'
+import { arcPath } from '@/stage/geometry'
 
-const COLOR = { gold: '#c4a35a', bronze: '#8c6a43', ivory: '#c9c0ad' } as const
+const COLORS = Object.values(FAMILY_COLOR)
+interface Arc { r0: number; r1: number; a0: number; a1: number; c: string }
 
-/** Deterministic SVG artwork (no external images, so no image licensing concerns). */
-export function CompositionArt({ art, className = '' }: { art: Composition['art']; className?: string }) {
-  const c = COLOR[art.hue]
+/** Everything about the picture follows from the id, so a piece always looks the same. */
+function compose(id: string): { turn: number; arcs: Arc[] } {
+  let h = 2166136261
+  for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  const next = () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)
+    return ((h >>> 0) % 1000) / 1000
+  }
+  const turn = Math.floor(next() * 4) * 90
+  const arcs = Array.from({ length: 5 }, (_, i) => {
+    const r0 = 0.2 + i * 0.24
+    const a0 = -180 + next() * 90
+    return { r0, r1: r0 + 0.1 + next() * 0.12, a0, a1: a0 + 60 + next() * 170, c: COLORS[Math.floor(next() * 4)] }
+  })
+  return { turn, arcs }
+}
+
+/** A small poster for a piece: arcs around a podium. No image files. */
+export function CompositionArt({ id, className = '' }: { id: Composition['id']; className?: string }) {
+  const { turn, arcs } = compose(id)
   return (
-    <svg viewBox="0 0 320 180" className={`h-full w-full ${className}`} role="img" aria-label={`${art.motif} artwork`} preserveAspectRatio="xMidYMid slice">
-      <rect width="320" height="180" fill="#12100e" />
-      {art.motif === 'staff' &&
-        [0, 1, 2, 3, 4].map((i) => <line key={i} x1="0" x2="320" y1={62 + i * 12} y2={62 + i * 12} stroke={c} strokeOpacity=".45" />)}
-      {art.motif === 'staff' &&
-        [40, 90, 140, 190, 240, 280].map((x, i) => (
-          <ellipse key={x} cx={x} cy={110 - ((i * 7) % 38)} rx="7" ry="5" fill={c} transform={`rotate(-20 ${x} ${110 - ((i * 7) % 38)})`} />
-        ))}
-      {art.motif === 'rings' &&
-        [18, 38, 60, 84, 110].map((r) => <circle key={r} cx="160" cy="90" r={r} fill="none" stroke={c} strokeOpacity={0.15 + r / 260} />)}
-      {art.motif === 'waves' &&
-        [0, 1, 2, 3, 4, 5].map((i) => (
-          <path key={i} d={`M0 ${50 + i * 18} Q 40 ${30 + i * 18} 80 ${50 + i * 18} T 160 ${50 + i * 18} T 240 ${50 + i * 18} T 320 ${50 + i * 18}`} fill="none" stroke={c} strokeOpacity={0.25 + i * 0.1} />
-        ))}
-      <rect width="320" height="180" fill="url(#fade)" />
-      <defs>
-        <linearGradient id="fade" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="55%" stopColor="#12100e" stopOpacity="0" />
-          <stop offset="100%" stopColor="#12100e" stopOpacity=".9" />
-        </linearGradient>
-      </defs>
+    <svg viewBox="-70 -70 140 140" className={`h-full w-full ${className}`} aria-hidden="true" preserveAspectRatio="xMidYMid slice">
+      <rect x="-70" y="-70" width="140" height="140" fill={VELVET_DEEP} />
+      <g transform={`rotate(${turn}) translate(-14 22)`}>
+        {arcs.map((a, i) => <path key={i} d={arcPath(a.r0, a.r1, a.a0, a.a1, 80)} fill={a.c} />)}
+        <circle r="9" fill={PAPER} />
+      </g>
     </svg>
   )
 }

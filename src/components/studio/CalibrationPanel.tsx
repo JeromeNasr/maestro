@@ -13,9 +13,8 @@ export function CalibrationPanel({ state, onCancel, onRetry }: Props) {
   const failed = state.step === 'failed'
   const p = state.profile
   return (
-    <div className="absolute inset-x-3 bottom-10 rounded-sm border border-gold/40 bg-ink-950/90 p-4 backdrop-blur" role="group" aria-label="Calibration">
-      <p className="eyebrow">{failed ? 'Calibration' : done ? 'Calibration' : 'Calibrating'}</p>
-      <h3 className="mt-1 text-xl">{state.title}</h3>
+    <div className="absolute inset-x-3 bottom-10 rounded-md bg-ink-900 p-4" role="group" aria-label="Calibration">
+      <h3 className="text-xl">{state.title}</h3>
       {!done && !failed && <p className="mt-1 text-sm text-ivory-dim">{state.instruction}</p>}
       {state.hint && <p role="status" className="mt-2 text-sm text-gold-soft">{state.hint}</p>}
       {failed && <p role="alert" className="mt-2 text-sm text-ivory-dim">{state.failure}</p>}
@@ -35,7 +34,7 @@ export function CalibrationPanel({ state, onCancel, onRetry }: Props) {
         </div>
       )}
       {!done && !failed && (
-        <div className="mt-3 h-1.5 overflow-hidden rounded-sm bg-ink-600" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(state.progress * 100)} aria-label="Calibration step progress">
+        <div className="mt-3 h-1.5 overflow-hidden rounded-md bg-ink-600" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(state.progress * 100)} aria-label="Calibration step progress">
           <div className="bar h-full w-full bg-gold" style={{ transform: `scaleX(${Math.round(state.progress * 100) / 100})` }} />
         </div>
       )}

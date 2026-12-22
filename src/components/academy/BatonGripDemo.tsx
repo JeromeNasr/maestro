@@ -16,23 +16,23 @@ export function BatonGripDemo() {
   const spot = SPOTS.find((s) => s.id === active)!
   return (
     <div className="grid gap-6 sm:grid-cols-[minmax(0,340px)_1fr]">
-      <svg viewBox="0 0 340 240" className="w-full rounded-sm border hairline bg-ink-950" role="img" aria-label="Illustration of a hand holding a conducting baton: handle in the palm, thumb and two fingers pinching, other fingers loose, flexible wrist, baton continuing the line of the forearm">
+      <svg viewBox="0 0 340 240" className="w-full rounded-md border hairline bg-ink-950" role="img" aria-label="Illustration of a hand holding a conducting baton: handle in the palm, thumb and two fingers pinching, other fingers loose, flexible wrist, baton continuing the line of the forearm">
         {/* forearm */}
-        <path d="M0 150 L90 118 L100 158 L0 196 Z" fill="#2a2620" stroke="#c9c0ad" strokeOpacity=".5" />
+        <path d="M0 150 L90 118 L100 158 L0 196 Z" fill="#571834" stroke="#e9c6c6" strokeOpacity=".5" />
         {/* hand */}
-        <path d="M88 118 C110 98 150 96 178 112 C186 130 176 160 160 182 C146 204 112 206 98 182 Z" fill="#3a342b" stroke="#c9c0ad" strokeOpacity=".7" />
+        <path d="M88 118 C110 98 150 96 178 112 C186 130 176 160 160 182 C146 204 112 206 98 182 Z" fill="#3a342b" stroke="#e9c6c6" strokeOpacity=".7" />
         {/* curled fingers */}
-        <path d="M110 186 C124 204 150 206 164 190 M118 174 C130 190 152 192 164 178" fill="none" stroke="#c9c0ad" strokeOpacity=".5" />
+        <path d="M110 186 C124 204 150 206 164 190 M118 174 C130 190 152 192 164 178" fill="none" stroke="#e9c6c6" strokeOpacity=".5" />
         {/* thumb + index pinch */}
-        <path d="M150 104 C168 92 186 100 190 116 C176 114 164 118 156 124 Z" fill="#4a4235" stroke="#c9c0ad" strokeOpacity=".7" />
+        <path d="M150 104 C168 92 186 100 190 116 C176 114 164 118 156 124 Z" fill="#6e2746" stroke="#e9c6c6" strokeOpacity=".7" />
         {/* baton */}
-        <line x1="112" y1="150" x2="318" y2="64" stroke="#f3ecdc" strokeWidth="3.2" strokeLinecap="round" />
-        <ellipse cx="116" cy="148" rx="11" ry="8" transform="rotate(-23 116 148)" fill="#c4a35a" />
-        <circle cx="318" cy="64" r="2.6" fill="#c4a35a" />
+        <line x1="112" y1="150" x2="318" y2="64" stroke="#fff1ec" strokeWidth="3.2" strokeLinecap="round" />
+        <ellipse cx="116" cy="148" rx="11" ry="8" transform="rotate(-23 116 148)" fill="#ffc83d" />
+        <circle cx="318" cy="64" r="2.6" fill="#ffc83d" />
         {SPOTS.map((s) => (
           <g key={s.id}>
-            <circle cx={s.x} cy={s.y} r="11" fill={s.id === active ? '#c4a35a' : '#14110d'} stroke="#c4a35a" strokeWidth="1.5" />
-            <text x={s.x} y={s.y + 4} fontSize="12" textAnchor="middle" fill={s.id === active ? '#14110d' : '#f3ecdc'}>{s.n}</text>
+            <circle cx={s.x} cy={s.y} r="11" fill={s.id === active ? '#ffc83d' : '#2b0615'} stroke="#ffc83d" strokeWidth="1.5" />
+            <text x={s.x} y={s.y + 4} fontSize="12" textAnchor="middle" fill={s.id === active ? '#2b0615' : '#fff1ec'}>{s.n}</text>
           </g>
         ))}
       </svg>
@@ -45,7 +45,7 @@ export function BatonGripDemo() {
           ))}
         </div>
         <div role="tabpanel" className="mt-4" aria-live="polite">
-          <h4 className="font-serif text-2xl text-gold" data-testid="grip-title">{spot.n}. {spot.title}</h4>
+          <h4 className="font-display text-2xl text-gold" data-testid="grip-title">{spot.n}. {spot.title}</h4>
           <p className="mt-2 text-sm leading-relaxed text-ivory-dim">{spot.text}</p>
         </div>
         <p className="mt-4 text-xs text-ivory-mute">Schools of conducting differ in the details of the grip; this is a common starting point. The drawing is schematic. Practise with a pencil or a chopstick if you do not own a baton — MAESTRO tracks your hand, not the baton.</p>

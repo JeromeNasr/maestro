@@ -4,7 +4,7 @@ import type { AudioSnapshot } from '@/audio/engine'
 import type { MixerState } from '@/audio/mixer'
 import { ConductingSession, type StudioSnapshot } from '@/conducting/conductingSession'
 import type { GestureSnapshot } from '@/gesture/types'
-import { useStore } from '@/lib/store'
+import { useSelect } from '@/lib/store'
 import { createMediaPipeDetector } from '@/vision/mediapipeDetector'
 import type { VisionSnapshot } from '@/vision/visionSession'
 
@@ -21,8 +21,9 @@ export function useConductingSession(): ConductingSession {
   return session
 }
 
-export const useStudio = (s: ConductingSession): StudioSnapshot => useStore(s.store)
-export const useAudio = (s: ConductingSession): AudioSnapshot => useStore(s.audioStore)
-export const useGesture = (s: ConductingSession): GestureSnapshot => useStore(s.gesture.store)
-export const useVision = (s: ConductingSession): VisionSnapshot => useStore(s.vision.store)
-export const useMix = (s: ConductingSession): MixerState => useStore(s.mixer.store)
+// Each takes a selector: a panel names the values it shows and is redrawn only when one of them changes.
+export const useStudio = <S,>(s: ConductingSession, pick: (x: StudioSnapshot) => S): S => useSelect(s.store, pick)
+export const useAudio = <S,>(s: ConductingSession, pick: (x: AudioSnapshot) => S): S => useSelect(s.audioStore, pick)
+export const useGesture = <S,>(s: ConductingSession, pick: (x: GestureSnapshot) => S): S => useSelect(s.gesture.store, pick)
+export const useVision = <S,>(s: ConductingSession, pick: (x: VisionSnapshot) => S): S => useSelect(s.vision.store, pick)
+export const useMix = <S,>(s: ConductingSession, pick: (x: MixerState) => S): S => useSelect(s.mixer.store, pick)

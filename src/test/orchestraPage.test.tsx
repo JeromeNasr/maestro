@@ -1,12 +1,11 @@
 import { render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
 import { FAMILIES, FUN_FACTS, WARDROBE } from '@/orchestra/lore'
 import { SECTIONS } from '@/orchestra/sections'
 import { Orchestra } from '@/pages/Orchestra'
 
 describe('Orchestra page', () => {
   it('has a section for each of the four families with every instrument named', () => {
-    render(<MemoryRouter><Orchestra /></MemoryRouter>)
+    render(<Orchestra />)
     for (const f of FAMILIES) {
       const sec = screen.getByRole('region', { name: f.title })
       for (const i of f.instruments) expect(within(sec).getByRole('heading', { name: i.name })).toBeInTheDocument()
@@ -38,7 +37,7 @@ describe('Orchestra page: listening and famous players', () => {
     }
   })
   it('offers hear-it for all instruments and a whole-range button for the pitched ones', () => {
-    render(<MemoryRouter><Orchestra /></MemoryRouter>)
+    render(<Orchestra />)
     const all = FAMILIES.flatMap((f) => f.instruments)
     expect(screen.getAllByRole('button', { name: /^hear the /i })).toHaveLength(all.length)
     expect(screen.getAllByRole('button', { name: /whole range/i })).toHaveLength(all.filter((i) => i.range).length)

@@ -26,15 +26,17 @@ test('conduct your own MIDI file: load it, see it in the score view, play it, an
   await expect(page.getByTestId('own-file')).toContainText('Loaded “my waltz”')
   await expect(page.getByTestId('selection-summary')).toContainText('my waltz')
   await page.getByRole('link', { name: 'Open studio' }).click()
-  await expect(page.getByRole('heading', { name: 'Piano roll' })).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('radio', { name: 'Score' }).click()
+  await expect(page.getByTestId('score-view')).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('button', { name: /No camera\? Tap the beat/ }).click()
   await page.getByRole('button', { name: 'Start', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled({ timeout: 90_000 })
   // the score view really draws the notes (not a blank canvas)
   await expect.poll(() => page.getByTestId('score-view').evaluate((c: HTMLCanvasElement) => {
     const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
-    let gold = 0
-    for (let i = 0; i < d.length; i += 4) if (d[i] > 150 && d[i + 1] > 120 && d[i + 2] < 120 && d[i + 3] > 200) gold++
-    return gold
+    let notes = 0
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 150 && d[i + 1] > 80 && d[i + 2] < 120 && d[i + 3] > 200) notes++ // the strings' orange
+    return notes
   })).toBeGreaterThan(50)
   // keyboard conducting: four taps 500 ms apart read as ~120 BPM
   for (let i = 0; i < 4; i++) {
@@ -50,6 +52,7 @@ test('conduct your own MIDI file: load it, see it in the score view, play it, an
 
 test('practice goal counts beats from the virtual conductor, and the saved trace holds no images', async ({ page }) => {
   await page.goto('/studio')
+  await page.getByRole('button', { name: 'Practice goal' }).click()
   await page.getByRole('radio', { name: 'Clean beats' }).click()
   await page.getByRole('button', { name: 'Virtual conductor' }).click()
   await expect.poll(async () => Number((await page.getByTestId('practice-run').innerText()).split('/')[0]), { timeout: 30_000 }).toBeGreaterThan(2)

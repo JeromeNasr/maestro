@@ -1,23 +1,21 @@
-import { Link } from 'react-router'
 import type { ConductingSession } from '@/conducting/conductingSession'
-import { COMPOSITIONS, formatDuration } from '@/library/compositions'
+import { COMPOSITIONS } from '@/library/compositions'
 import { selectComposition } from '@/library/selection'
 import { useAudio, useStudio } from './useConductingSession'
 
+const AVAILABLE = COMPOSITIONS.filter((x) => x.status === 'available')
+
 export function StudioHeader({ session }: { session: ConductingSession }) {
-  const s = useStudio(session)
-  const a = useAudio(session)
-  const c = s.composition
-  const locked = a.transport === 'playing' || a.transport === 'paused'
-  const available = COMPOSITIONS.filter((x) => x.status === 'available')
+  const s = useStudio(session, (x) => ({ c: x.composition, ts: x.timeSignature }))
+  const locked = useAudio(session, (a) => a.transport === 'playing' || a.transport === 'paused')
+  const c = s.c
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
       <div className="min-w-0">
-        <p className="eyebrow">Conducting studio</p>
-        <h1 className="mt-1 text-3xl sm:text-4xl">{c?.title ?? 'No composition selected'}</h1>
-        {c && <p className="text-sm text-ivory-dim">{c.composer} · written in {c.timeSignature} · {c.difficulty} · ~{formatDuration(c.durationSec)}</p>}
+        <h1 className="text-3xl sm:text-4xl">{c?.title ?? 'No composition selected'}</h1>
+        {c && <p className="mt-1.5 text-ivory-dim">{c.composer}</p>}
       </div>
-      <div className="flex flex-wrap items-end gap-3 text-xs text-ivory-mute">
+      <div className="flex flex-wrap items-end gap-3 text-sm text-ivory-dim">
         <label className="flex flex-col gap-1">
           Composition
           <select
@@ -26,25 +24,23 @@ export function StudioHeader({ session }: { session: ConductingSession }) {
               selectComposition(e.target.value)
               void session.selectComposition(e.target.value)
             }}
-            className="rounded-sm border border-ivory/15 bg-ink-900 px-2 py-2 text-sm text-ivory disabled:opacity-50"
+            className="field max-w-[16rem] px-2 py-2 disabled:opacity-60"
           >
-            {available.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+            {c && !AVAILABLE.includes(c) && <option value={c.id}>{c.title}</option>}
+            {AVAILABLE.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1">
           Conduct in
           <select
-            value={s.timeSignature} disabled={locked || !c || c.conductingOptions.length < 2}
+            value={s.ts} disabled={locked || !c || c.conductingOptions.length < 2}
             title={locked ? 'Stop or finish the piece to change the pattern' : c && c.conductingOptions.length < 2 ? 'This piece supports one conducting pattern' : undefined}
-            onChange={(e) => session.setTimeSignature(e.target.value as typeof s.timeSignature)}
-            className="rounded-sm border border-ivory/15 bg-ink-900 px-2 py-2 text-sm text-ivory disabled:opacity-50"
+            onChange={(e) => session.setTimeSignature(e.target.value as typeof s.ts)}
+            className="field px-2 py-2 disabled:opacity-60"
           >
-            {(c?.conductingOptions ?? [s.timeSignature]).map((ts) => (
-              <option key={ts} value={ts}>{ts}{c && ts !== c.timeSignature ? ' (in two)' : ''}</option>
-            ))}
+            {(c?.conductingOptions ?? [s.ts]).map((ts) => <option key={ts} value={ts}>{ts}{c && ts !== c.timeSignature ? ' (in two)' : ''}</option>)}
           </select>
         </label>
-        <Link to="/library" className="btn btn-ghost !py-2">Library</Link>
       </div>
     </div>
   )

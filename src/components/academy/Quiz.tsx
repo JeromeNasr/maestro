@@ -21,7 +21,7 @@ export function Quiz({ lesson }: { lesson: Lesson }) {
       <Celebrate show={party} label={correct === total ? 'Bravissimo!' : 'Bravo!'} onDone={() => setParty(false)} />
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={`quiz-${lesson.id}`} className="text-xl">Quiz</h3>
-        {prev && <span className="text-xs text-ivory-mute" data-testid="quiz-record">{prev.passed ? 'Passed' : 'Not passed yet'} · best {prev.best}/{prev.total} · {prev.attempts} attempt{prev.attempts === 1 ? '' : 's'}</span>}
+        {prev && <span className="text-xs text-ivory-mute" data-testid="quiz-record">{prev.passed ? 'Passed' : 'Not passed yet'}, best {prev.best}/{prev.total}, {prev.attempts} attempt{prev.attempts === 1 ? '' : 's'}</span>}
       </header>
       <ol className="mt-4 space-y-5">
         {lesson.quiz.map((q, qi) => (

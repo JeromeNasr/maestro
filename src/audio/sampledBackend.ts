@@ -279,7 +279,7 @@ export class SampledBackend implements AudioBackend {
     }
     await Promise.all(Array.from({ length: Math.min(LOAD_CONCURRENCY, Math.max(1, total)) }, worker))
     for (const id of instruments) this.ready.add(id)
-    this.info = { ...this.info, detail: `${this.info.detail?.split(' · ')[0] ?? ''} · ${this.buffers.size} samples, ${(this.decodedBytes / 1048576).toFixed(0)} MB decoded` }
+    this.info = { ...this.info, detail: `${this.info.detail?.split('; ')[0] ?? ''}; ${this.buffers.size} samples, ${(this.decodedBytes / 1048576).toFixed(0)} MB decoded` }
   }
 
   // ───────────── playing ─────────────

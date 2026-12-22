@@ -27,7 +27,6 @@ export interface InstrumentLore {
 
 export interface FamilyLore {
   id: SectionId
-  numeral: string
   title: string
   /** Where they sit and what they do for a conductor. */
   intro: string
@@ -37,7 +36,6 @@ export interface FamilyLore {
 export const FAMILIES: FamilyLore[] = [
   {
     id: 'strings',
-    numeral: 'I',
     title: 'Strings',
     intro: 'The largest group, seated in a fan around the conductor — often more than half of the players. They carry the melody, the harmony and the pulse, and they follow the length and weight of your stroke the way a bow follows an arm.',
     instruments: [
@@ -49,7 +47,6 @@ export const FAMILIES: FamilyLore[] = [
   },
   {
     id: 'woodwinds',
-    numeral: 'II',
     title: 'Woodwinds',
     intro: 'Seated in the middle, in pairs. Each player is a soloist: one voice, one colour. They need to breathe before they play, so they watch for the breath in your preparation.',
     instruments: [
@@ -61,7 +58,6 @@ export const FAMILIES: FamilyLore[] = [
   },
   {
     id: 'brass',
-    numeral: 'III',
     title: 'Brass',
     intro: 'Seated behind the woodwinds. Their sound arrives with a delay and can easily overpower everyone else, so a big part of the conductor’s job is balance — and an early, unhurried preparation.',
     instruments: [
@@ -73,7 +69,6 @@ export const FAMILIES: FamilyLore[] = [
   },
   {
     id: 'percussion',
-    numeral: 'IV',
     title: 'Percussion',
     intro: 'At the back, and furthest from you — so they hear the others late. They live and die by the exact moment of your ictus. Rests are long, so a quiet look a bar ahead means a lot.',
     instruments: [

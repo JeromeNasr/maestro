@@ -4,17 +4,17 @@ import { useStudio, useVision } from './useConductingSession'
 
 /** Controls for the synthetic "virtual conductor" (demonstration mode). Shown only while it is running. */
 export function DemoConductorPanel({ session }: { session: ConductingSession }) {
-  const v = useVision(session)
-  const { demo } = useStudio(session)
-  if (v.source !== 'demo' || v.status === 'idle') return null
+  const on = useVision(session, (v) => v.source === 'demo' && v.status !== 'idle')
+  const demo = useStudio(session, (s) => s.demo)
+  if (!on) return null
   return (
     <section className="panel p-4" aria-labelledby="demo-h">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="demo-h" className="font-sans text-sm font-medium tracking-wide">Virtual conductor</h2>
-        <StatusTag kind="demo">Synthetic hands — not your camera</StatusTag>
+        <h2 id="demo-h" className="panel-title">Virtual conductor</h2>
+        <StatusTag kind="demo">Synthetic hands</StatusTag>
       </header>
-      <p className="mt-2 text-xs leading-relaxed text-ivory-mute">
-        A simulated conductor drives the same recogniser as your real hands, so you can hear tempo and dynamics follow without a camera. Sessions are recorded as “demo”, never as your own conducting.
+      <p className="mt-2 text-sm text-ivory-dim">
+        A simulated conductor drives the same recogniser your hands do. Its performances are recorded as “demo”, never as yours.
       </p>
       <div className="mt-4 space-y-4 text-sm">
         <label className="flex items-center gap-3 text-ivory-dim">
@@ -35,7 +35,7 @@ export function DemoConductorPanel({ session }: { session: ConductingSession }) 
           <select
             value={demo.leftPose === null ? 'natural' : String(demo.leftPose)} aria-label="Virtual conductor left hand pose"
             onChange={(e) => session.setDemoLeftPose(e.target.value === 'natural' ? null : Number(e.target.value))}
-            className="min-w-0 flex-1 rounded-sm border border-ivory/15 bg-ink-900 px-2 py-1.5 text-ivory"
+            className="min-w-0 flex-1 field px-2 py-1.5 text-ivory"
           >
             <option value="natural">Open hand (thumb out) — normal dynamics</option>
             <option value="1">1 finger, thumb tucked — strings</option>

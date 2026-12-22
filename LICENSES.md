@@ -34,4 +34,4 @@ Notes: ensemble samples exist for violins, violas and cellos; every other instru
 | Test hand footage | MediaPipe sample photo, used only in a scratch directory for local integration checks | Unknown | **Not committed; must not be redistributed** |
 
 ## Fonts and libraries
-Cormorant Garamond and Inter — SIL OFL 1.1, loaded from Google Fonts. Runtime dependencies: React, React DOM, React Router (MIT); Tone.js and @tonejs/midi (MIT); MediaPipe tasks-vision (Apache-2.0). Dev dependencies include Vite, Vitest, Tailwind, ESLint, TypeScript (MIT/Apache-2.0), Playwright (Apache-2.0) and @axe-core/playwright (MPL-2.0; test-time only, not shipped).
+Anybody and Familjen Grotesk — SIL OFL 1.1, self-hosted as Latin subsets in `public/fonts` with their licence texts (`OFL-anybody.txt`, `OFL-familjen-grotesk.txt`). Runtime dependencies: React, React DOM (MIT); Tone.js and @tonejs/midi (MIT); MediaPipe tasks-vision (Apache-2.0). Dev dependencies include Vite, Vitest, Tailwind, ESLint, TypeScript (MIT/Apache-2.0), Playwright (Apache-2.0) and @axe-core/playwright (MPL-2.0; test-time only, not shipped).

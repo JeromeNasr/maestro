@@ -43,6 +43,9 @@ export class SessionRecorder {
   private minBpm = Infinity
   private maxBpm = -Infinity
   private series: [number, number][] = []
+  private levels: number[] = []
+  /** Seconds between samples; doubles (and every other sample goes) when a long piece fills the series, so its end is never cut off. */
+  private every = 2
   private lastSeriesAt = -Infinity
   private elapsedS = 0
   private marks: Record<DynamicMark, number> = emptyMarks()
@@ -69,6 +72,8 @@ export class SessionRecorder {
     this.minBpm = Infinity
     this.maxBpm = -Infinity
     this.series = []
+    this.levels = []
+    this.every = 2
     this.lastSeriesAt = -Infinity
     this.elapsedS = 0
     this.marks = emptyMarks()
@@ -112,9 +117,15 @@ export class SessionRecorder {
       this.bpmTime += dt
       this.minBpm = Math.min(this.minBpm, snap.bpm)
       this.maxBpm = Math.max(this.maxBpm, snap.bpm)
-      if (this.elapsedS - this.lastSeriesAt >= 2) {
+      if (this.elapsedS - this.lastSeriesAt >= this.every) {
         this.lastSeriesAt = this.elapsedS
         this.series.push([Math.round(this.elapsedS * 10) / 10, Math.round(snap.bpm * 10) / 10])
+        this.levels.push(Math.round(snap.dynamics.level * 100) / 100)
+        if (this.series.length > MAX_SERIES) {
+          this.series = this.series.filter((_, i) => i % 2 === 0)
+          this.levels = this.levels.filter((_, i) => i % 2 === 0)
+          this.every *= 2
+        }
       }
     }
 
@@ -179,7 +190,8 @@ export class SessionRecorder {
         maxBpm: Number.isFinite(this.maxBpm) ? this.maxBpm : null,
         consistency,
         intervalCv: cv,
-        series: this.series.slice(0, MAX_SERIES),
+        series: this.series,
+        levels: this.levels,
       },
       dynamics: this.handSeconds > 0 ? { secondsByMark: { ...this.marks }, secondsHeld: this.heldS, minLevel: this.minLevel, maxLevel: this.maxLevel } : null,
       tracking: {

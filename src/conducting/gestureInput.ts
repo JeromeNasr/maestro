@@ -3,6 +3,7 @@ import { gestureSettings } from '@/config/settings'
 import type { TransportHint } from '@/gesture/cueDetector'
 import { GestureEngine } from '@/gesture/gestureEngine'
 import type { ConductingEvent, GestureSnapshot } from '@/gesture/types'
+import { isLite } from '@/lib/perf'
 import { createStore, type Store } from '@/lib/store'
 import { calibrationStore } from '@/vision/calibration'
 import type { HandFrame } from '@/vision/types'
@@ -14,7 +15,7 @@ export interface Processed {
   frame: HandFrame
 }
 
-const UI_INTERVAL_MS = 100
+const uiEveryMs = () => (isLite() ? 200 : 100)
 
 /**
  * Glue between the vision session and the gesture engine: every processed hand frame goes through the engine; consumers
@@ -70,7 +71,7 @@ export class GestureInput {
       }
       const events = this.engine.process(frame)
       const snapshot = this.engine.snapshot
-      if (frame.timestampMs - this.lastUi >= UI_INTERVAL_MS || events.length > 0) {
+      if (frame.timestampMs - this.lastUi >= uiEveryMs() || events.length > 0) {
         this.lastUi = frame.timestampMs
         this.store.set(snapshot)
       }

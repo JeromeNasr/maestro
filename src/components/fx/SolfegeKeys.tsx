@@ -59,12 +59,12 @@ export function SolfegeKeys() {
             key={i} type="button" onClick={() => play(i)} aria-label={`${noteName(START + step)}`}
             className={`flex h-36 flex-1 flex-col items-center justify-end rounded-b-md border pb-3 text-sm transition-[background-color,transform,border-color] duration-150 ${lit === i ? 'translate-y-1 border-gold bg-gold/30 text-gold' : 'border-ivory/15 bg-ivory/[.06] text-ivory-dim hover:border-gold/50 hover:bg-ivory/10'}`}
           >
-            <span className="font-serif text-xl">{noteName(START + step, { octave: false })}</span>
-            <span className="mt-0.5 text-[10px] uppercase tracking-widest text-ivory-mute">{KEYS[i]}</span>
+            <span className="font-display text-xl">{noteName(START + step, { octave: false })}</span>
+            <span className="mt-0.5 text-xs text-ivory-mute">{KEYS[i]}</span>
           </button>
         ))}
       </div>
-      <p className="mt-3 text-xs text-ivory-mute">Do · Re · Mi · Fa · Sol · La · Si · Do — the major scale. “La” is the note the orchestra tunes to. Click the keys or press the letters shown.</p>
+      <p className="mt-3 text-xs text-ivory-mute">Do, Re, Mi, Fa, Sol, La, Si, Do: the major scale. “La” is the note the orchestra tunes to. Click the keys or press the letters shown.</p>
     </div>
   )
 }

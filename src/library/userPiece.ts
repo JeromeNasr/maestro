@@ -1,4 +1,3 @@
-import { MidiParseError, parseMidi } from '@/audio/midi'
 import { nominalDurationSec, type Score } from '@/audio/score'
 import type { TimeSignature } from '@/config/gestureConfig'
 import { createStore } from '@/lib/store'
@@ -35,6 +34,7 @@ export async function addUserPiece(file: Pick<File, 'name' | 'size' | 'arrayBuff
   if (!/\.(mid|midi)$/i.test(file.name)) throw new UserPieceError('Choose a MIDI file (.mid or .midi).')
   if (file.size > MAX_MIDI_BYTES) throw new UserPieceError(`That file is ${(file.size / 1048576).toFixed(1)} MB. MAESTRO accepts MIDI files up to ${MAX_MIDI_BYTES / 1048576} MB.`)
   const data = await file.arrayBuffer()
+  const { MidiParseError, parseMidi } = await import('@/audio/midi') // the parser is only needed once a file has been chosen
   let score: Score
   try {
     score = parseMidi(data, { title: titleOf(file.name) })

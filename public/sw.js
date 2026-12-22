@@ -1,13 +1,13 @@
 /* MAESTRO service worker: lets the app open offline after the first visit.
  *   • pages (navigations): network first, the cached app shell when offline
- *   • built files (/assets, /midi, /mediapipe, /models) and the sample manifest: network first, cached copy when offline
+ *   • built files (/assets, /fonts, /midi, /mediapipe, /models) and the sample manifest: network first, cached copy when offline
  *     (built files have content-hashed names, so a cached copy never goes stale in a harmful way)
  *   • the recorded-orchestra .ogg files are NOT handled here: the app keeps them in its own versioned cache
  *   • everything else (other origins, non-GET, camera, etc.) is left alone — this worker never sees video and sends nothing anywhere
  */
-const CACHE = 'maestro-app-v1'
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png']
-const CACHED_PATHS = /^\/(assets\/|precache\.json$|midi\/|mediapipe\/|models\/|samples\/manifest\.json$|manifest\.webmanifest$|favicon\.svg$|icon-)/
+const CACHE = 'maestro-app-v2'
+const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/fonts/anybody.woff2', '/fonts/familjen-grotesk.woff2']
+const CACHED_PATHS = /^\/(assets\/|precache\.json$|midi\/|fonts\/|mediapipe\/|models\/|samples\/manifest\.json$|manifest\.webmanifest$|favicon\.svg$|icon-)/
 
 async function precache() {
   const cache = await caches.open(CACHE)

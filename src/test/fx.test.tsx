@@ -1,10 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { createMemoryRouter } from 'react-router'
-import { RouterProvider } from 'react-router/dom'
 import { MetronomeDemo } from '@/components/academy/MetronomeDemo'
 import { Celebrate } from '@/components/fx/Celebrate'
-import { FloatingNotes } from '@/components/fx/FloatingNotes'
-import { Reveal } from '@/components/fx/Reveal'
+import { Router } from '@/lib/router'
 import { SolfegeKeys } from '@/components/fx/SolfegeKeys'
 import { Layout } from '@/app/Layout'
 import { perfSetting } from '@/lib/perf'
@@ -81,34 +78,10 @@ describe('Celebrate', () => {
   })
 })
 
-describe('Reveal', () => {
-  it('is simply shown when IntersectionObserver is missing, and reveals when it intersects', () => {
-    const { unmount } = render(<Reveal>hello</Reveal>)
-    expect(screen.getByText('hello')).toHaveClass('in')
-    unmount()
-    let cb: IntersectionObserverCallback = () => {}
-    const disconnect = vi.fn()
-    vi.stubGlobal('IntersectionObserver', class { constructor(c: IntersectionObserverCallback) { cb = c } observe() {} disconnect = disconnect })
-    render(<Reveal>later</Reveal>)
-    expect(screen.getByText('later')).not.toHaveClass('in')
-    act(() => cb([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver))
-    expect(screen.getByText('later')).toHaveClass('in')
-    expect(disconnect).toHaveBeenCalled()
-  })
-})
-
-describe('FloatingNotes', () => {
-  it('is decorative: hidden from assistive technology', () => {
-    const { container } = render(<FloatingNotes count={3} />)
-    expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true')
-    expect(container.querySelectorAll('.float-note')).toHaveLength(3)
-  })
-})
-
 describe('performance mode in the layout', () => {
   it('sets data-perf on the page and follows the selector', () => {
     perfSetting.set('lite')
-    render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <Layout />, children: [{ path: 'library', element: <p>page</p> }] }], { initialEntries: ['/library'] })} />)
+    render(<Router initialPath="/library"><Layout><p>page</p></Layout></Router>)
     expect(document.documentElement.dataset.perf).toBe('lite')
     fireEvent.click(screen.getByRole('radio', { name: 'Full' }))
     expect(document.documentElement.dataset.perf).toBe('full')

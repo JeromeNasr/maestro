@@ -10,7 +10,7 @@ test('after one visit the app opens offline, including pages that were never vis
     await navigator.serviceWorker.ready
     if (!navigator.serviceWorker.controller) await new Promise<void>((r) => navigator.serviceWorker.addEventListener('controllerchange', () => r(), { once: true }))
   })
-  await expect.poll(() => page.evaluate(async () => (await (await caches.open('maestro-app-v1')).keys()).length), { timeout: 20_000 }).toBeGreaterThan(5)
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('maestro-app-v2')).keys()).length), { timeout: 20_000 }).toBeGreaterThan(5)
   await context.setOffline(true)
   await page.goto('/orchestra') // never visited online
   await expect(page.getByRole('heading', { level: 1, name: /who is in the orchestra/i })).toBeVisible()

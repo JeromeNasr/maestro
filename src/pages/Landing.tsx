@@ -1,109 +1,80 @@
-import { FloatingNotes } from '@/components/fx/FloatingNotes'
-import { Reveal } from '@/components/fx/Reveal'
-import { Link } from 'react-router'
-import { COMPOSITIONS } from '@/library/compositions'
-import { CompositionCard } from '@/components/ui/CompositionCard'
-import { FAMILIES } from '@/orchestra/lore'
+import { Link } from '@/lib/router'
+import { HeroStage } from '@/components/stage/HeroStage'
+import { CompositionArt } from '@/components/ui/CompositionArt'
+import { Crescendo } from '@/components/ui/Crescendo'
+import { COMPOSITIONS, formatDuration } from '@/library/compositions'
+import { selectComposition } from '@/library/selection'
+import { SECTIONS } from '@/orchestra/sections'
 
-/** The four-beat pattern, traced by a baton tip. Static for people who prefer reduced motion. */
-function Pattern() {
-  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  const d = 'M50 82 Q26 80 20 56 Q50 66 80 56 Q76 30 50 20 Q44 52 50 82 Z'
-  const beats: [number, number][] = [[50, 82], [20, 56], [80, 56], [50, 20]]
-  return (
-    <svg aria-hidden="true" viewBox="0 0 100 100" className="h-full w-full">
-      <path d={d} fill="none" stroke="#c4a35a" strokeOpacity=".35" strokeWidth=".5" />
-      {beats.map(([x, y], i) => (
-        <g key={i}>
-          <circle cx={x} cy={y} r="1.6" fill="#0b0a09" stroke="#c4a35a" strokeWidth=".4" />
-          <text x={x + (i === 1 ? -6 : 4)} y={y + (i === 3 ? -3 : 5)} fontSize="4.4" fill="#8f8878" style={{ fontFamily: 'Cormorant Garamond, Georgia, serif', fontStyle: 'italic' }}>{i + 1}</text>
-        </g>
-      ))}
-      <circle r="2.2" fill="#d9bf82" cx={reduced ? 50 : undefined} cy={reduced ? 82 : undefined}>
-        {!reduced && <animateMotion dur="3.2s" repeatCount="indefinite" path={d} keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".45 0 .55 1" />}
-      </circle>
-    </svg>
-  )
+const FAMILY: Record<string, { bg: string; line: string }> = {
+  strings: { bg: 'bg-strings', line: 'Violins, violas, cellos and basses. Half the orchestra, and the first to notice your hands.' },
+  woodwinds: { bg: 'bg-woodwinds', line: 'Flutes, oboes, clarinets, bassoons. They breathe when you do.' },
+  brass: { bg: 'bg-brass', line: 'Horns, trumpets, trombones, tuba. Ask politely; they are louder than they look.' },
+  percussion: { bg: 'bg-percussion', line: 'Timpani, drums, cymbals, triangle. Fifty bars of waiting, then exactly one moment.' },
 }
 
 export function Landing() {
+  const available = COMPOSITIONS.filter((c) => c.status === 'available')
   return (
     <>
-      <section className="relative border-b hairline">
-        <FloatingNotes />
-        <div className="relative mx-auto grid max-w-7xl gap-10 px-4 pb-24 pt-20 sm:px-6 sm:pt-28 lg:grid-cols-[1.35fr_1fr] lg:items-center">
-          <div>
-            <p className="smallcaps text-base text-gold">A virtual orchestra for your two hands</p>
-            <h1 className="mt-6 text-6xl leading-[0.92] sm:text-8xl">
-              Pick up <br className="hidden sm:block" />the <em className="text-gold">baton</em>.
-            </h1>
-            <p className="mt-8 max-w-lg text-lg leading-relaxed text-ivory-dim">
-              Raise your right hand and beat the time; the orchestra follows your tempo. Lift or lower your left to ask for more or less sound. Everything happens in your browser, with your webcam.
-            </p>
-            <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
-              <Link to="/studio" className="btn btn-gold !px-7 !py-3">Step onto the podium</Link>
-              <Link to="/academy" className="text-sm text-ivory-dim underline decoration-gold/50 underline-offset-4 hover:text-ivory">Never conducted? Start with the Academy</Link>
+      <section className="overflow-hidden">
+        <div className="mx-auto max-w-[90rem] px-4 pt-8 sm:px-8 sm:pt-12">
+          <h1 className="text-[clamp(3.6rem,8.6vw,8.4rem)] leading-[.86] tracking-[-.02em]"><Crescendo text="Pick up the baton." /></h1>
+          <div className="mt-8 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,24rem)_1fr]">
+            <div className="lg:pb-12 lg:pt-6">
+              <p className="text-xl leading-snug">
+                Stand in front of your webcam and beat time. An orchestra of real recorded instruments follows your right hand for speed and your left for loudness.
+              </p>
+              <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
+                <Link to="/studio" className="btn btn-gold !px-7 !py-3.5 !text-base">Step onto the podium</Link>
+                <Link to="/academy" className="textlink">Learn to conduct first</Link>
+              </div>
+              <p className="mt-8 text-sm text-ivory-dim">Your video never leaves this computer. No account, nothing to install, and no camera needed to try it. Works best in Chrome or Edge.</p>
             </div>
-            <p className="mt-10 max-w-md text-xs leading-relaxed text-ivory-mute">
-              Your camera video never leaves your computer — it is analysed right in the page, and nothing is uploaded or stored. Best in recent Chrome or Edge.
-            </p>
-          </div>
-          <div className="mx-auto aspect-square w-full max-w-[26rem]">
-            <Pattern />
+            <div className="-mx-2 sm:mx-0"><HeroStage /></div>
           </div>
         </div>
       </section>
 
-      <Reveal as="section" className="mx-auto max-w-5xl px-4 py-24 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <h2 className="text-5xl">Tonight’s programme</h2>
-          <Link to="/library" className="text-sm text-ivory-dim underline decoration-gold/50 underline-offset-4 hover:text-ivory">See the whole library ({COMPOSITIONS.filter((c) => c.status === 'available').length} pieces)</Link>
-        </div>
-        <p className="mt-4 max-w-xl text-ivory-dim">
-          Beethoven, Mozart, Vivaldi and Bach, rendered from public scores whose licences we have checked — plus three short pieces of our own, in four, three and two to learn on.
-        </p>
-        <div className="mt-10 border-b hairline">
-          {COMPOSITIONS.filter((c) => c.status === 'available').slice(0, 5).map((c, i) => <CompositionCard key={c.id} composition={c} number={i + 1} />)}
-        </div>
-      </Reveal>
-
-      <section className="border-y hairline bg-ink-900/60">
-        <div className="mx-auto grid max-w-5xl gap-x-16 gap-y-8 px-4 py-24 sm:px-6 md:grid-cols-[1fr_1.2fr]">
-          <h2 className="text-5xl">How a performance goes</h2>
-          <div className="space-y-5 leading-relaxed text-ivory-dim">
-            <p className="first-letter:float-left first-letter:mr-2 first-letter:font-serif first-letter:text-6xl first-letter:leading-[0.8] first-letter:text-gold">
-              You choose a piece and switch on the camera. MAESTRO asks you to show each hand once, so it knows which is which and how far you like to reach. Then you raise both hands, hold still for a moment, and the music begins.
-            </p>
-            <p>
-              From there it is the ordinary craft of conducting: strokes down, left, right and up for four; the orchestra plays on the bounce at the bottom of each stroke. Keep a steady pulse and the tempo settles on it. Slow down, and it slows with you — never with a jolt.
-            </p>
-            <p>Want the brass quieter, or the strings gone for a moment? Tuck your left thumb, show one to four fingers — strings, woodwinds, brass, percussion — and hold still; then raise or lower the hand for that section’s volume, and make a fist to let go.</p>
-            <p>When you finish, the Analytics page shows how steady you were, and how often the camera could see you.</p>
-          </div>
+      <section className="bg-ink-900">
+        <div className="mx-auto max-w-[90rem] px-4 py-20 sm:px-8">
+          <h2 className="text-4xl sm:text-5xl">Tonight’s programme</h2>
+          <ul className="mt-10 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+            {available.map((c) => (
+              <li key={c.id}>
+                <Link to="/studio" onClick={() => selectComposition(c.id)} className="group block">
+                  <span className="block aspect-[5/4] overflow-hidden rounded-md"><CompositionArt id={c.id} className="transition-transform duration-500 group-hover:rotate-6 group-hover:scale-110" /></span>
+                  <span className="mt-3 block font-display text-lg font-bold leading-tight group-hover:text-gold">{c.title}</span>
+                  <span className="mt-1 block text-sm text-ivory-dim">{c.composer}, {formatDuration(c.durationSec)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-10 max-w-2xl text-ivory-dim">The classics come from public scores whose licences we checked one by one; three short pieces are our own. <Link to="/library" className="textlink">Sources and your own MIDI files</Link></p>
         </div>
       </section>
 
-      <Reveal as="section" className="mx-auto max-w-7xl px-4 py-24 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <h2 className="text-5xl">Meet the orchestra</h2>
-          <Link to="/orchestra" className="text-sm text-ivory-dim underline decoration-gold/50 underline-offset-4 hover:text-ivory">Instruments, seating and what the maestro wears</Link>
-        </div>
-        <ul className="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
-          {FAMILIES.map((f) => (
-            <li key={f.id} className="border-t border-gold/30 pt-5">
-              <Link to={`/orchestra#${f.id}`} className="group block">
-                <span className="font-serif text-5xl italic text-gold-deep">{f.numeral}</span>
-                <h3 className="mt-2 text-3xl group-hover:text-gold">{f.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-ivory-mute">{f.instruments.map((i) => i.name.toLowerCase()).join(', ')}</p>
-              </Link>
-            </li>
+      <section className="mx-auto grid max-w-[90rem] gap-x-16 gap-y-8 px-4 py-20 sm:px-8 lg:grid-cols-[1fr_1.4fr]">
+        <h2 className="text-4xl sm:text-5xl">What your hands do</h2>
+        <dl className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+          {[
+            ['Raise both, hold still', 'The players lift their instruments. Hold for a moment and the music begins.'],
+            ['Right hand beats', 'Down, left, right, up for four. Speed up and they hurry; slow down and they wait for you.'],
+            ['Left hand rises and falls', 'High for loud, low for a whisper, and everything in between.'],
+            ['One to four fingers', 'Tuck your thumb to take one family by the hand, then lift or lower it alone. A fist lets go.'],
+          ].map(([t, d]) => (
+            <div key={t}><dt className="font-display text-xl font-bold">{t}</dt><dd className="mt-1.5 text-ivory-dim">{d}</dd></div>
           ))}
-        </ul>
-      </Reveal>
+        </dl>
+      </section>
 
-      <section className="border-t hairline px-4 py-28 text-center sm:px-6">
-        <p className="font-serif text-4xl italic text-ivory-dim">The orchestra is waiting for the first beat.</p>
-        <Link to="/studio" className="btn btn-gold mt-8 !px-7 !py-3">Raise your hands</Link>
+      <section aria-label="The four families" className="grid text-ink-950 sm:grid-cols-2 lg:grid-cols-4">
+        {SECTIONS.map((s) => (
+          <Link key={s.id} to={`/orchestra#${s.id}`} className={`${FAMILY[s.id].bg} group flex min-h-[15rem] flex-col justify-between p-6 sm:p-8`}>
+            <h2 className="text-3xl transition-transform duration-300 group-hover:translate-x-1">{s.label}</h2>
+            <p className="font-medium">{FAMILY[s.id].line}</p>
+          </Link>
+        ))}
       </section>
     </>
   )

@@ -2,9 +2,8 @@ import { addRecord } from '@/analytics/historyStore'
 import type { SessionRecord } from '@/analytics/types'
 import type { AudioBackend } from '@/audio/backend'
 import { AudioEngine, type AudioSnapshot } from '@/audio/engine'
-import { Mixer } from '@/audio/mixer'
+import { Mixer, type MixerState } from '@/audio/mixer'
 import { shapeExpression, expressionMode, type ExpressionMode } from '@/audio/expression'
-import { parseMidi } from '@/audio/midi'
 import { isUserPiece, userPieceBytes } from '@/library/userPiece'
 import type { Score, ScoreTrack } from '@/audio/score'
 import type { SequencerOptions } from '@/audio/sequencer'
@@ -24,6 +23,7 @@ import { SessionRecorder } from './sessionRecorder'
 import { PracticeTracker } from './practice'
 import { TapTempo } from './tapTempo'
 import { TraceRecorder } from './traceRecorder'
+import { TakePlayer, TakeRecorder, type Take } from './encore'
 
 export interface ConductingSessionDeps {
   createDetector: DetectorFactory
@@ -73,6 +73,10 @@ export interface StudioSnapshot {
   summary: SessionRecord | null
   /** Why a finished performance was not recorded, if applicable. */
   summaryNote: string | null
+  /** Length in seconds of the last performance that can be heard again, or null. */
+  encoreSec: number | null
+  /** The orchestra is repeating that performance; hands, taps and sliders do not change it. */
+  encore: boolean
   demo: DemoSettings
 }
 
@@ -80,6 +84,7 @@ const DEFAULT_DEMO: DemoSettings = { bpm: 84, leftLevel: null, dropouts: true, l
 
 const defaultFetchScore = async (c: Composition): Promise<Score> => {
   if (!c.midiUrl) throw new Error(`“${c.title}” has no MIDI arrangement yet.`)
+  const { parseMidi } = await import('@/audio/midi')
   if (isUserPiece(c.id)) {
     const data = userPieceBytes(c.id)
     if (!data) throw new Error('That file is no longer in memory (a reload clears it). Load it again from the Library.')
@@ -113,6 +118,13 @@ export class ConductingSession {
   private recorder = new SessionRecorder()
   private trace = new TraceRecorder()
   private tapper = new TapTempo()
+  /** Tempo of the taps so far (null while there are too few) and how many taps there have been. */
+  readonly taps = createStore<{ bpm: number | null; count: number }>({ bpm: null, count: 0 })
+  private takes = new TakeRecorder()
+  private take: Take | null = null
+  private player: TakePlayer | null = null
+  /** The listener's own mix, put back after an encore. */
+  private mixBefore: MixerState | null = null
   /** Practice goals (see practice.ts). */
   readonly practice = new PracticeTracker()
   private active = false
@@ -129,15 +141,16 @@ export class ConductingSession {
     const first = (saved?.status === 'available' ? saved : getComposition(DEFAULT_COMPOSITION_ID)) ?? null
     this.store = createStore<StudioSnapshot>({
       composition: first, load: 'idle', loadError: null, tracks: [], timeSignature: first?.timeSignature ?? '4/4', tempoMode: 'follow', fixedTempoPct: 100,
-      lastBeat: null, lastReject: null, notice: null, summary: null, summaryNote: null, demo: DEFAULT_DEMO,
+      lastBeat: null, lastReject: null, notice: null, summary: null, summaryNote: null, encoreSec: null, encore: false, demo: DEFAULT_DEMO,
     })
     this.audioStore = createStore<AudioSnapshot>(new AudioEngine({ createBackend: deps.createBackend }).snapshot)
     this.bridge = new ConductorBridge(
       {
-        setTargetBpm: (b) => this.audio?.setTargetBpm(b),
-        setDynamicsLevel: (l) => this.audio?.setDynamicsLevel(l),
+        setTargetBpm: (b) => this.conductTempo(b),
+        setDynamicsLevel: (l) => this.conductLevel(l),
         // The hand-held fader writes to the SAME mixer the on-screen sliders use, so both always agree.
         setSectionVolume: (s, v) => {
+          if (this.player) return
           this.mixer.setVolume(s, v)
           if (v > 0.02 && this.mixer.state.sections[s].muted) this.mixer.setMuted(s, false)
         },
@@ -175,6 +188,10 @@ export class ConductingSession {
         if (engine.snapshot.status === 'error' && engine.snapshot.error) this.notify(engine.snapshot.error)
       }),
       engine.onFinished(() => this.onFinished()),
+      engine.onTick((pos) => this.player?.reach(pos)),
+      this.mixer.store.subscribe(() => {
+        if (this.takes.active) this.takes.add({ pos: engine.livePosition, mix: this.mixer.state })
+      }),
     )
     this.gesture.activate()
     this.unsubs.push(this.gesture.onProcessed((p) => this.onGesture(p)))
@@ -199,6 +216,7 @@ export class ConductingSession {
     this.active = false
     this.loadToken++
     if (this.recorder.active) this.finishRecording(false)
+    this.endEncore()
     this.unsubs.splice(0).forEach((u) => u())
     this.gesture.deactivate()
     this.vision.release()
@@ -215,7 +233,8 @@ export class ConductingSession {
     if (!c || c.status !== 'available') return false
     if (this.transport === 'playing' || this.transport === 'paused') this.stop()
     const token = ++this.loadToken
-    this.patch({ composition: c, load: 'loading', loadError: null, summary: null, summaryNote: null })
+    this.take = null
+    this.patch({ composition: c, load: 'loading', loadError: null, summary: null, summaryNote: null, encoreSec: null })
     try {
       const score = await (this.deps.fetchScore ?? defaultFetchScore)(c)
       if (token !== this.loadToken || !this.active) return false
@@ -254,13 +273,13 @@ export class ConductingSession {
   }
   private applyFixedTempo() {
     const s = this.store.get()
-    if (s.tempoMode === 'fixed' && this.score) this.audio?.setTargetBpm((this.score.referenceBpm * s.fixedTempoPct) / 100)
+    if (s.tempoMode === 'fixed' && this.score) this.conductTempo((this.score.referenceBpm * s.fixedTempoPct) / 100)
   }
 
   // ───────────── transport ─────────────
 
   /** Start (or restart) the piece. Must be called from a user gesture the first time (it initialises audio). */
-  async start(fromCue = false): Promise<boolean> {
+  async start(fromCue = false, take: Take | null = null): Promise<boolean> {
     const audio = this.audio
     if (!audio || this.starting || !this.score || this.store.get().load !== 'ready') return false
     if (fromCue && !audio.ready) {
@@ -269,7 +288,13 @@ export class ConductingSession {
     }
     this.starting = true
     try {
-      if (this.transport !== 'playing' && this.transport !== 'paused' && this.shapedWith !== expressionMode.get()) this.reshape()
+      if (this.transport !== 'playing' && this.transport !== 'paused') {
+        if (take) {
+          if (this.score !== take.score) audio.load(take.score)
+          this.score = take.score
+          this.shapedWith = take.shapedWith
+        } else if (this.shapedWith !== expressionMode.get()) this.reshape()
+      }
       await audio.init()
       if (!this.active || audio !== this.audio) return false
       if (audio.snapshot.status !== 'ready') return false
@@ -278,17 +303,62 @@ export class ConductingSession {
       if (this.transport === 'playing') return true
       this.gesture.reset()
       this.gesture.setTimeSignature(this.store.get().timeSignature)
-      audio.setTargetBpm(this.score.referenceBpm)
+      audio.resetTempo()
+      if (take) {
+        this.mixBefore = this.mixer.state
+        this.player = new TakePlayer(take, { bpm: (b) => audio.setTargetBpm(b), level: (l) => audio.setDynamicsLevel(l), mix: (m) => this.mixer.store.set(m) })
+        this.player.begin()
+        this.patch({ encore: true, summary: null, summaryNote: null, notice: null, lastBeat: null, lastReject: null })
+        const ok = audio.play()
+        if (!ok) this.endEncore()
+        return ok
+      }
       this.applyFixedTempo()
       this.patch({ summary: null, summaryNote: null, notice: null, lastBeat: null, lastReject: null })
+      this.takes.begin(this.score, this.shapedWith, { bpm: audio.snapshot.targetBpm ?? this.score.referenceBpm, level: audio.snapshot.dynamicsLevel, mix: this.mixer.state })
       const c = this.store.get().composition!
       this.recorder.begin({ compositionId: c.id, compositionTitle: c.title, timeSignature: this.store.get().timeSignature, referenceBpm: this.score.referenceBpm, startedAt: (this.deps.clock ?? (() => new Date()))() })
       const ok = audio.play()
-      if (!ok) this.recorder.finish({ playingSec: 0, completed: false })
+      if (!ok) {
+        this.recorder.finish({ playingSec: 0, completed: false })
+        this.takes.finish(0)
+      }
       return ok
     } finally {
       this.starting = false
     }
+  }
+
+  /** The orchestra plays the last performance again exactly as it was conducted. */
+  async playEncore(): Promise<boolean> {
+    if (!this.take || this.transport === 'playing' || this.transport === 'paused') return false
+    return this.start(false, this.take)
+  }
+  private endEncore() {
+    if (!this.player) return
+    this.player = null
+    if (this.mixBefore) this.mixer.store.set(this.mixBefore)
+    this.mixBefore = null
+    this.patch({ encore: false })
+  }
+
+  /** Where the music is right now (beats), for drawing. */
+  get livePosition(): number {
+    return this.audio?.livePosition ?? 0
+  }
+
+  // Every instruction the conductor gives goes through these two, so a performance can be repeated from them.
+  private conductTempo(bpm: number) {
+    if (this.player || !this.audio) return
+    this.audio.setTargetBpm(bpm)
+    if (this.takes.active) this.takes.add({ pos: this.audio.livePosition, bpm })
+  }
+  private conductLevel(level: number) {
+    if (this.player || !this.audio) return
+    const before = this.audio.snapshot.dynamicsLevel
+    this.audio.setDynamicsLevel(level)
+    const now = this.audio.snapshot.dynamicsLevel
+    if (this.takes.active && now !== before) this.takes.add({ pos: this.audio.livePosition, level: now })
   }
 
   /** Enable audio without starting (lets hand cues start the piece later). Requires a user gesture. */
@@ -315,6 +385,7 @@ export class ConductingSession {
     if (t === 'stopped' && !this.recorder.active) return
     const playing = audio.snapshot.elapsedSec
     audio.stop()
+    this.endEncore()
     if (this.recorder.active) this.finishRecording(false, playing)
   }
   /** Stop, and return tempo, mix and conducting state to their starting values. */
@@ -393,13 +464,14 @@ export class ConductingSession {
    */
   tapBeat(nowMs: number = performance.now()): number | null {
     const bpm = this.tapper.tap(nowMs)
-    if (bpm !== null && this.store.get().tempoMode === 'follow') this.audio?.setTargetBpm(bpm * this.quartersPerBeat())
+    this.taps.set((s) => ({ bpm, count: s.count + 1 }))
+    if (bpm !== null && this.store.get().tempoMode === 'follow') this.conductTempo(bpm * this.quartersPerBeat())
     return bpm
   }
 
   /** Set the loudness (0 = pianissimo … 1 = fortissimo) without the left hand. */
   setManualDynamics(level: number) {
-    this.audio?.setDynamicsLevel(Math.min(1, Math.max(0, level)))
+    this.conductLevel(Math.min(1, Math.max(0, level)))
   }
 
   /** The last ~30 s of tracking as a file the user can save (no images), or null if nothing was tracked yet. */
@@ -430,11 +502,17 @@ export class ConductingSession {
 
   private onFinished() {
     const sec = this.audio?.snapshot.elapsedSec ?? 0
+    this.endEncore()
     if (this.recorder.active) this.finishRecording(true, sec)
   }
 
   private finishRecording(completed: boolean, playingSec = this.audio?.snapshot.elapsedSec ?? 0) {
     const rec = this.recorder.finish({ playingSec, completed })
+    const take = this.takes.finish(playingSec)
+    if (take) {
+      this.take = take
+      this.patch({ encoreSec: take.seconds })
+    }
     if (!rec) {
       this.patch({ summary: null, summaryNote: playingSec > 0 ? 'Not recorded: the performance was too short (under 5 seconds) to say anything meaningful.' : null })
       return

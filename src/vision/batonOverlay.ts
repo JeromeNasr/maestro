@@ -41,7 +41,7 @@ export function drawBaton(ctx: CanvasRenderingContext2D, w: number, h: number, f
     ctx.lineWidth = 3
     ctx.lineCap = 'round'
     for (let i = 1; i < trail.length; i++) {
-      ctx.strokeStyle = `rgba(243,236,220,${(i / trail.length) * 0.7})`
+      ctx.strokeStyle = `rgba(255,241,236,${(i / trail.length) * 0.7})`
       ctx.beginPath()
       ctx.moveTo(trail[i - 1].x * w, trail[i - 1].y * h)
       ctx.lineTo(trail[i].x * w, trail[i].y * h)
@@ -50,15 +50,15 @@ export function drawBaton(ctx: CanvasRenderingContext2D, w: number, h: number, f
   }
   const hand = frame?.right ?? frame?.left
   if (hand) {
-    ctx.strokeStyle = 'rgba(243,236,220,.55)'
+    ctx.strokeStyle = 'rgba(255,241,236,.55)'
     ctx.lineWidth = 2
     ctx.beginPath()
     ctx.moveTo(hand.palm.x * w, hand.palm.y * h)
     ctx.lineTo(tip.x * w, tip.y * h)
     ctx.stroke()
   }
-  ctx.fillStyle = tip.confidence >= 0.45 ? '#f3ecdc' : '#e0894a'
-  ctx.strokeStyle = '#0b0a09'
+  ctx.fillStyle = tip.confidence >= 0.45 ? '#fff1ec' : '#e0894a'
+  ctx.strokeStyle = '#3a0a1e'
   ctx.lineWidth = 2
   ctx.beginPath()
   ctx.arc(tip.x * w, tip.y * h, 7, 0, Math.PI * 2)

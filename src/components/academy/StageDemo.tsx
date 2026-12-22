@@ -61,17 +61,17 @@ export function StageDemo() {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
       <div>
-        <svg viewBox="0 0 100 100" className="w-full rounded-sm border hairline bg-ink-950" role="group" aria-label="Orchestra seating plan seen from above; the conductor stands at the bottom">
-          <path d="M6 96 Q50 -6 94 96" fill="none" stroke="#c4a35a" strokeOpacity=".2" />
-          <rect x="44" y="88" width="12" height="7" rx="1.5" fill="#c4a35a" fillOpacity=".5" />
-          <text x="50" y="99" fontSize="4" textAnchor="middle" fill="#c9c0ad">conductor</text>
+        <svg viewBox="0 0 100 100" className="w-full rounded-md border hairline bg-ink-950" role="group" aria-label="Orchestra seating plan seen from above; the conductor stands at the bottom">
+          <path d="M6 96 Q50 -6 94 96" fill="none" stroke="#ffc83d" strokeOpacity=".2" />
+          <rect x="44" y="88" width="12" height="7" rx="1.5" fill="#ffc83d" fillOpacity=".5" />
+          <text x="50" y="99" fontSize="4" textAnchor="middle" fill="#e9c6c6">conductor</text>
           {ids.map((id) => {
             const [x, y] = SEATS[id]!
             const on = sectionOf(id) === selected
             return (
               <g key={id}>
-                <circle cx={x} cy={y} r="4.6" fill={on ? '#c4a35a' : '#2a2620'} stroke="#c4a35a" strokeOpacity={on ? 1 : 0.4} />
-                <text x={x} y={y + 8.4} fontSize="3.3" textAnchor="middle" fill="#c9c0ad">{label(id).replace(' (section)', '')}</text>
+                <circle cx={x} cy={y} r="4.6" fill={on ? '#ffc83d' : '#571834'} stroke="#ffc83d" strokeOpacity={on ? 1 : 0.4} />
+                <text x={x} y={y + 8.4} fontSize="3.3" textAnchor="middle" fill="#e9c6c6">{label(id).replace(' (section)', '')}</text>
               </g>
             )
           })}
@@ -90,7 +90,7 @@ export function StageDemo() {
           <p><span className="text-gold-soft">Your hands: </span>{how.hands}</p>
         </div>
         <div className="border-t hairline pt-4">
-          <p className="eyebrow">Cue practice</p>
+          <h3 className="text-lg">Cue practice</h3>
           <p className="mt-2 text-lg text-ivory" data-testid="cue-target">Bring in the {label(target).toLowerCase()}.</p>
           <p className="mt-1 text-xs text-ivory-mute">Click their seat on the plan, or choose below.</p>
           <div className="mt-3 flex flex-wrap gap-2">

@@ -74,13 +74,13 @@ export function CameraExercise({ lessonId, def }: { lessonId: string; def: Exerc
       </div>
       {live?.kind === 'pattern' && (
         <p role="status" className="text-sm text-ivory-dim" data-testid="exercise-live">
-          Clean bars in a row: <span className="text-ivory">{live.state.consecutiveBars}/{live.state.barsRequired}</span> · beat {live.state.beatInBar || '—'} · stray strokes {live.state.offPattern}
+          Clean bars in a row: <span className="text-ivory">{live.state.consecutiveBars}/{live.state.barsRequired}</span>, beat {live.state.beatInBar || '—'}, stray strokes {live.state.offPattern}
         </p>
       )}
       {live?.kind === 'dynamics' && (
         <div role="status" className="text-sm text-ivory-dim" data-testid="exercise-live">
-          Show <span className="font-serif text-xl italic text-gold">{live.state.targets[live.state.index]}</span> and hold ({live.state.reached}/{live.state.targets.length} done)
-          <div className="mt-2 h-1.5 max-w-xs overflow-hidden rounded-sm bg-ink-600"><div className="bar h-full w-full bg-gold" style={{ transform: `scaleX(${live.state.holdProgress})` }} /></div>
+          Show <span className="font-display text-xl text-gold">{live.state.targets[live.state.index]}</span> and hold ({live.state.reached}/{live.state.targets.length} done)
+          <div className="mt-2 h-1.5 max-w-xs overflow-hidden rounded-md bg-ink-600"><div className="bar h-full w-full bg-gold" style={{ transform: `scaleX(${live.state.holdProgress})` }} /></div>
         </div>
       )}
       {outcome && (

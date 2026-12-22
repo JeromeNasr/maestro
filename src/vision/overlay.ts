@@ -7,8 +7,8 @@ export type OverlayContext = Pick<
   'clearRect' | 'beginPath' | 'moveTo' | 'lineTo' | 'stroke' | 'arc' | 'fill' | 'fillText' | 'save' | 'restore' | 'setLineDash'
 > & { globalAlpha: number; strokeStyle: unknown; fillStyle: unknown; lineWidth: number; font: string; textAlign: CanvasTextAlign; textBaseline: CanvasTextBaseline }
 
-const COLORS = { left: '#d9bf82', right: '#c4a35a' } as const // soft gold / gold
-const BONE = { left: 'rgba(243,236,220,0.85)', right: 'rgba(196,163,90,0.9)' } as const
+const COLORS = { left: '#ffdb7d', right: '#ffc83d' } as const // soft gold / gold
+const BONE = { left: 'rgba(255,241,236,0.85)', right: 'rgba(255,200,61,0.9)' } as const
 
 function drawHand(ctx: OverlayContext, h: TrackedHand, w: number, hgt: number) {
   const holding = h.status === 'holding'
@@ -31,11 +31,11 @@ function drawHand(ctx: OverlayContext, h: TrackedHand, w: number, hgt: number) {
     ctx.fill()
   })
   // Label chip near the wrist: side + confidence (+ "held" while the hand is temporarily lost).
-  ctx.font = '600 13px Inter, system-ui, sans-serif'
+  ctx.font = '600 13px "Familjen Grotesk", system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
-  ctx.fillStyle = '#f3ecdc'
-  const label = `${h.side === 'left' ? 'LEFT' : 'RIGHT'} ${Math.round(h.confidence * 100)}%${holding ? ' · held' : ''}`
+  ctx.fillStyle = '#fff1ec'
+  const label = `${h.side === 'left' ? 'Left' : 'Right'} ${Math.round(h.confidence * 100)}%${holding ? ', held' : ''}`
   ctx.fillText(label, h.wrist.x * w, Math.min(hgt - 18, h.wrist.y * hgt + 10))
   ctx.restore()
 }

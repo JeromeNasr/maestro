@@ -1,8 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
-import { RouterProvider } from 'react-router/dom'
-import { routes } from '@/app/App'
+import { App } from '@/app/App'
 import { selectedCompositionId } from '@/library/selection'
 import { installStudioEnv } from './studioEnv'
 
@@ -16,7 +14,7 @@ beforeEach(() => {
 
 /** Renders a route and waits for it (the pages are lazy-loaded). */
 async function renderAt(path: string) {
-  const r = render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
+  const r = render(<App initialPath={path} />)
   await screen.findByRole('heading', { level: 1 })
   return r
 }
@@ -82,8 +80,9 @@ describe('Studio', () => {
     await screen.findByRole('heading', { level: 1, name: /aurora/i })
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled())
     expect(screen.getByRole('button', { name: 'Enable camera' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled() // nothing playing yet
-    expect(screen.getByRole('button', { name: 'Resume' })).toBeDisabled()
+    // nothing playing yet: the main button says Start, and there is nothing to pause or resume
+    expect(screen.queryByRole('button', { name: 'Pause' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled()
     const mixer = screen.getByRole('region', { name: /orchestra/i })
     for (const b of within(mixer).getAllByRole('button')) expect(b).toBeEnabled()

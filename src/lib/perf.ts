@@ -56,12 +56,14 @@ export function downgradeIfAuto(): boolean {
  * Watches frame pacing. Calls `onSlow` once if the median frame time stays above `slowMs` for `windows` consecutive one-second
  * windows (a single hiccup, a tab switch or a window drag does not count). Returns a stop function.
  */
-export function watchFramePacing(onSlow: () => void, opts: { slowMs?: number; windows?: number; raf?: (cb: FrameRequestCallback) => number; caf?: (id: number) => void; now?: () => number } = {}): () => void {
+export function watchFramePacing(onSlow: () => void, opts: { slowMs?: number; windows?: number; raf?: (cb: FrameRequestCallback) => number; caf?: (id: number) => void; now?: () => number; /** Pause between the one-second looks (ms). */ restMs?: number } = {}): () => void {
   const slowMs = opts.slowMs ?? 34
   const need = opts.windows ?? 5
   const raf = opts.raf ?? ((cb) => requestAnimationFrame(cb))
   const caf = opts.caf ?? ((id) => cancelAnimationFrame(id))
   const now = opts.now ?? (() => performance.now())
+  const rest = opts.restMs ?? 0
+  let timer: ReturnType<typeof setTimeout> | undefined
   let id = 0
   let last = now()
   let windowStart = last
@@ -86,12 +88,21 @@ export function watchFramePacing(onSlow: () => void, opts: { slowMs?: number; wi
       }
       gaps = []
       windowStart = t
+      if (rest > 0) {
+        // watching every frame is itself work, and keeps the screen refreshing: look for a second, then leave the page alone
+        timer = setTimeout(() => {
+          last = windowStart = now()
+          id = raf(tick)
+        }, rest)
+        return
+      }
     }
     id = raf(tick)
   }
   id = raf(tick)
   return () => {
     stopped = true
+    clearTimeout(timer)
     caf(id)
   }
 }

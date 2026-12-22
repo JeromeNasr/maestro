@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 
 /** Minimal external store: framework-agnostic core, React binding via useStore. */
 export interface Store<T> {
@@ -50,4 +50,31 @@ export function createPersistentStore<T>(key: string, initial: T, revive?: (raw:
 
 export function useStore<T>(store: Store<T>): T {
   return useSyncExternalStore(store.subscribe, store.get, store.get)
+}
+
+function same(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false
+  const ka = Object.keys(a)
+  return ka.length === Object.keys(b).length && ka.every((k) => Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+}
+
+/** Remembers its last answer and returns the same object while the contents are equal, so React sees "nothing changed". */
+function memoise<S>() {
+  let last: { v: S } | null = null
+  return (next: S): S => {
+    if (last && same(last.v, next)) return last.v
+    last = { v: next }
+    return next
+  }
+}
+
+/**
+ * Re-render only when the selected part of a store changes (compared one level deep). The Studio's stores change 5–10 times a second;
+ * a panel that shows whole beats per minute has no reason to be redrawn that often.
+ */
+export function useSelect<T, S>(store: Store<T>, select: (state: T) => S): S {
+  const [keep] = useState(() => memoise<S>())
+  const get = () => keep(select(store.get()))
+  return useSyncExternalStore(store.subscribe, get, get)
 }

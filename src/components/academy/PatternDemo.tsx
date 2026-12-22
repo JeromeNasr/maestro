@@ -30,20 +30,20 @@ export function PatternDemo({ timeSignature }: { timeSignature: TimeSignature })
 
   return (
     <div className="grid gap-6 sm:grid-cols-[minmax(0,260px)_1fr]">
-      <svg viewBox="0 0 100 100" className="aspect-square w-full rounded-sm border hairline bg-ink-950" role="img" aria-label={`${timeSignature} conducting pattern: ${pattern.strokes.join(', ')}`}>
-        <path d={path} fill="none" stroke="#c4a35a" strokeOpacity=".3" strokeDasharray="1.5 2" />
+      <svg viewBox="0 0 100 100" className="aspect-square w-full rounded-md border hairline bg-ink-950" role="img" aria-label={`${timeSignature} conducting pattern: ${pattern.strokes.join(', ')}`}>
+        <path d={path} fill="none" stroke="#ffc83d" strokeOpacity=".3" strokeDasharray="1.5 2" />
         {pattern.ictus.map((p, i) => (
           <g key={i}>
-            <circle cx={p.x} cy={p.y} r="3.2" fill="none" stroke="#c4a35a" strokeOpacity={view.beat === i ? 1 : 0.4} />
-            <text x={p.x + 5} y={p.y - 4} fontSize="6" fill="#c9c0ad">{i + 1}</text>
+            <circle cx={p.x} cy={p.y} r="3.2" fill="none" stroke="#ffc83d" strokeOpacity={view.beat === i ? 1 : 0.4} />
+            <text x={p.x + 5} y={p.y - 4} fontSize="6" fill="#e9c6c6">{i + 1}</text>
           </g>
         ))}
-        <circle cx={view.x} cy={view.y} r="3.6" fill="#c4a35a" />
+        <circle cx={view.x} cy={view.y} r="3.6" fill="#ffc83d" />
       </svg>
       <div className="space-y-4">
         <ol className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
           {pattern.strokes.map((s, i) => (
-            <li key={i} className={view.beat === i ? 'text-gold' : 'text-ivory-dim'}>{i + 1} · {s}</li>
+            <li key={i} className={view.beat === i ? 'text-gold' : 'text-ivory-dim'}>{i + 1}. {s}</li>
           ))}
         </ol>
         <label className="flex items-center gap-3 text-sm text-ivory-dim">

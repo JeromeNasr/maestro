@@ -1,3 +1,4 @@
+import { isLite } from '@/lib/perf'
 import { createStore, type Store } from '@/lib/store'
 import { SECTIONS, type SectionId } from '@/orchestra/sections'
 import type { AudioBackend, BackendInfo } from './backend'
@@ -51,7 +52,8 @@ export interface EngineDeps {
 }
 
 const ZERO_LEVELS = (): Record<SectionId, number> => Object.fromEntries(SECTIONS.map((s) => [s.id, 0])) as Record<SectionId, number>
-const UI_EVERY_MS = 100
+/** How often the UI is told about position and levels (the music itself is scheduled every 25 ms regardless). */
+const uiEveryMs = () => (isLite() ? 200 : 100)
 const GAIN_RAMP_S = 0.12
 const RESUME_GATE_DELAY_S = 0.08
 
@@ -75,7 +77,7 @@ export class AudioEngine {
   private unsubMixer: (() => void) | null = null
   private disposed = false
   private initPromise: Promise<void> | null = null
-  private listeners = { finished: new Set<() => void>() }
+  private listeners = { finished: new Set<() => void>(), tick: new Set<(posBeats: number) => void>() }
 
   constructor(private deps: EngineDeps) {
     this.mixer = deps.mixer ?? new Mixer()
@@ -95,6 +97,16 @@ export class AudioEngine {
   onFinished(cb: () => void): () => void {
     this.listeners.finished.add(cb)
     return () => this.listeners.finished.delete(cb)
+  }
+
+  /** Called on every scheduling step, before notes are placed, with the position of the music in beats. */
+  onTick(cb: (posBeats: number) => void): () => void {
+    this.listeners.tick.add(cb)
+    return () => this.listeners.tick.delete(cb)
+  }
+  /** Where the music is at this very moment (beats). Cheap enough to ask on every drawn frame. */
+  get livePosition(): number {
+    return this.seq && this.backend ? this.seq.positionAt(this.backend.currentTime) : 0
   }
 
   // ───────────── lifecycle ─────────────
@@ -142,6 +154,7 @@ export class AudioEngine {
     this.backend = null
     this.seq = null
     this.listeners.finished.clear()
+    this.listeners.tick.clear()
     this.patch({ status: 'uninitialized', transport: 'stopped', backend: null, levels: ZERO_LEVELS(), currentBpm: null, targetBpm: null })
   }
 
@@ -240,6 +253,12 @@ export class AudioEngine {
 
   // ───────────── conductor inputs ─────────────
 
+  /** Back to the written tempo at once (only sensible before the music starts). */
+  resetTempo() {
+    this.seq?.resetTempo()
+    this.patch({ targetBpm: this.score?.referenceBpm ?? null, currentBpm: this.score?.referenceBpm ?? null })
+  }
+
   /** Conductor tempo in quarter-note BPM. The played tempo glides to it; it never jumps. */
   setTargetBpm(bpm: number) {
     if (!this.seq) return
@@ -264,6 +283,10 @@ export class AudioEngine {
     const seq = this.seq
     if (!backend || !seq || seq.state !== 'playing') return
     try {
+      if (this.listeners.tick.size) {
+        const pos = seq.positionAt(backend.currentTime)
+        this.listeners.tick.forEach((cb) => cb(pos))
+      }
       const vs = velocityScale(this.level)
       const state = seq.tick(backend.currentTime, (n) => backend.scheduleNote({ ...n, velocity: Math.min(1, n.velocity * vs) }))
       backend.pump()
@@ -286,7 +309,7 @@ export class AudioEngine {
     const score = this.score
     if (!backend || !seq || !score) return
     const now = backend.currentTime * 1000
-    if (!force && now - this.lastUi < UI_EVERY_MS) return
+    if (!force && now - this.lastUi < uiEveryMs()) return
     this.lastUi = now
     const pos = seq.positionAt(backend.currentTime)
     const { bar, beat } = barAndBeat(score, pos)

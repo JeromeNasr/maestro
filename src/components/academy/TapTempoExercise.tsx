@@ -58,7 +58,7 @@ export function TapTempoExercise({ lessonId, def }: { lessonId: string; def: Exe
       {result && (
         <div role="status" className="space-y-1 border-l-2 border-gold/60 pl-4 text-sm" data-testid="tap-result">
           <p className="text-ivory">{result.passed ? 'Passed' : 'Not passed yet'} — score {Math.round(result.score)}</p>
-          <p className="text-ivory-dim">Your tempo {result.bpm!.toFixed(1)} BPM (error {result.tempoErrorPct!.toFixed(1)}%, needs ≤ 8%) · steadiness {result.steadinessPct!.toFixed(1)}% (needs ≤ 12%)</p>
+          <p className="text-ivory-dim">Your tempo {result.bpm!.toFixed(1)} BPM (error {result.tempoErrorPct!.toFixed(1)}%, needs ≤ 8%), steadiness {result.steadinessPct!.toFixed(1)}% (needs ≤ 12%)</p>
           <button className="btn btn-ghost mt-2" onClick={reset}>Try again</button>
         </div>
       )}

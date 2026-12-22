@@ -1,8 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
-import { RouterProvider } from 'react-router/dom'
-import { routes } from '@/app/App'
+import { App } from '@/app/App'
 import { calibrationStore } from '@/vision/calibration'
 import { DEFAULT_GESTURE_CONFIG } from '@/config/gestureConfig'
 import { gestureSettings } from '@/config/settings'
@@ -25,7 +23,7 @@ beforeEach(() => {
 })
 
 async function renderStudio() {
-  const view = render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/studio'] })} />)
+  const view = render(<App initialPath="/studio" />)
   await screen.findByRole('heading', { level: 1 })
   await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled()) // score loaded
   return view
@@ -144,7 +142,7 @@ describe('Studio — playback controls', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled())
     expect(backend().initCalls).toBe(1)
     expect(screen.getByTestId('audio-status')).toHaveTextContent(/audio running/i)
-    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument() // the main button is Pause now
     expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled()
     await userEvent.click(screen.getByRole('button', { name: 'Pause' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled())
@@ -195,7 +193,7 @@ describe('Studio — finger mixer', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Finger mixer' }))
     expect(gestureSettings.get().mixer.enabled).toBe(false)
     expect(screen.queryByTestId('finger-mixer-help')).not.toBeInTheDocument()
-    expect(screen.getByText(/sliders below still work/i)).toBeInTheDocument()
+    expect(screen.getByText(/sliders above still work/i)).toBeInTheDocument()
   })
   it('numbers the sections 1–4 to match the fingers', async () => {
     await renderStudio()

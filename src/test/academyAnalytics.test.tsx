@@ -1,8 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter } from 'react-router'
-import { RouterProvider } from 'react-router/dom'
-import { routes } from '@/app/App'
+import { App } from '@/app/App'
 import { academyProgress, resetAcademyProgress } from '@/academy/progress'
 import { addRecord, clearHistory, historyStore } from '@/analytics/historyStore'
 import type { SessionRecord } from '@/analytics/types'
@@ -12,7 +10,7 @@ vi.mock('@/audio/toneBackend', async () => await import('./fakeToneBackend'))
 vi.mock('@/audio/orchestraBackend', async () => await import('./fakeToneBackend'))
 vi.mock('@/vision/mediapipeDetector', async () => await import('./fakeMediapipe'))
 
-const view = (path: string) => render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />)
+const view = (path: string) => render(<App initialPath={path} />)
 
 beforeEach(() => {
   installStudioEnv()
@@ -51,7 +49,7 @@ describe('Academy — lessons, quizzes and progress', () => {
     expect(screen.getByTestId('lesson-progress')).not.toHaveTextContent('Lesson complete')
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(screen.getByRole('button', { name: 'Check answers' })).toBeDisabled()
-    expect(screen.getByTestId('quiz-record')).toHaveTextContent('Not passed yet · best 0/3 · 1 attempt')
+    expect(screen.getByTestId('quiz-record')).toHaveTextContent('Not passed yet, best 0/3, 1 attempt')
   })
 
   it('the quiz cannot be checked until every question is answered', async () => {
@@ -234,7 +232,7 @@ describe('Analytics — real recorded data only', () => {
     addRecord(record())
     academyProgress.set({ version: 1, lessons: { tempo: { read: true, quiz: null, exercises: { 'tap-tempo': { attempts: 2, bestScore: 91, passed: true, lastAt: '2026-03-04T10:00:00Z' } } } } })
     view('/analytics')
-    expect(await screen.findByText(/Tempo control · tap-tempo/)).toBeInTheDocument()
-    expect(screen.getByText(/Passed · best 91%/)).toBeInTheDocument()
+    expect(await screen.findByText(/Tempo control, tap-tempo/)).toBeInTheDocument()
+    expect(screen.getByText(/Passed, best 91%/)).toBeInTheDocument()
   })
 })

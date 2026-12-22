@@ -79,7 +79,7 @@ test('demo composition really plays: audio starts on click, every section sounds
   await transport(page, 'Resume').click()
   await expect.poll(() => beatsPlayed(page)).toBeGreaterThan(frozen)
   await transport(page, 'Stop').click()
-  await expect(page.getByTestId('position')).toContainText('Bar 1 · beat 1')
+  await expect(page.getByTestId('position')).toContainText('Bar 1, beat 1')
   await expect.poll(() => level(page, 'Strings'), { timeout: 5_000 }).toBeLessThan(0.03)
 })
 
@@ -246,7 +246,7 @@ test('Academy: a quiz is scored and persisted across a reload; tap-tempo is judg
   await expect(page.getByTestId('course-progress')).toContainText('1 of 14')
 
   await page.getByRole('button', { name: /Tempo control/ }).click()
-  const pad = page.getByRole('button', { name: 'Tap' })
+  const pad = page.getByRole('button', { name: 'Tap', exact: true })
   for (let i = 0; i < 12; i++) {
     await pad.click()
     await page.waitForTimeout(750)
@@ -286,6 +286,7 @@ test('baton mode: with the demonstration conductor holding a baton, the tip is t
   await page.getByRole('checkbox', { name: /tracking dropouts/ }).uncheck()
   await setRange(page, /Virtual conductor tempo/, 80)
   await page.getByRole('checkbox', { name: 'Virtual conductor holds a baton' }).check()
+  await page.getByRole('button', { name: 'Baton', exact: true }).click()
   await page.getByRole('checkbox', { name: 'Follow my baton tip' }).check()
   await expect(page.getByTestId('baton-status')).toContainText(/Tip found/, { timeout: 10_000 })
   await transport(page, 'Start').click()
@@ -297,6 +298,7 @@ test('baton mode: with the demonstration conductor holding a baton, the tip is t
 
 test('baton panel: picking needs the live camera, and says how it works', async ({ page }) => {
   await page.goto('/studio')
+  await page.getByRole('button', { name: 'Baton', exact: true }).click()
   await page.getByRole('checkbox', { name: 'Follow my baton tip' }).check()
   await expect(page.getByTestId('baton-panel')).toContainText(/marker/i)
   await expect(page.getByRole('button', { name: /Pick marker colour/ })).toBeDisabled()

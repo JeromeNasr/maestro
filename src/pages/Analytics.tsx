@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link } from '@/lib/router'
 import { allExercises, academyProgress } from '@/academy/progress'
 import { LESSONS } from '@/academy/lessons'
 import { clearHistory, deleteRecord, exportHistoryJson, historyStore } from '@/analytics/historyStore'
 import { formatSeconds, pct, sourceLabel, summarise } from '@/analytics/metrics'
 import type { SessionRecord } from '@/analytics/types'
 import { MetricCard } from '@/components/ui/MetricCard'
+import { PosterButton } from '@/components/ui/PosterButton'
 import { StatusTag } from '@/components/ui/StatusTag'
 import { DYNAMIC_MARKS } from '@/gesture/dynamicsMapper'
 import { useStore } from '@/lib/store'
@@ -23,11 +24,11 @@ function TempoChart({ record }: { record: SessionRecord }) {
   const y = (b: number) => H - 8 - ((b - lo) / (hi - lo)) * (H - 16)
   return (
     <figure>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-32 w-full max-w-md" role="img" aria-label="Conducted tempo over the performance">
-        <line x1="8" x2={W - 8} y1={y(record.referenceBpm)} y2={y(record.referenceBpm)} stroke="#8c6a43" strokeDasharray="3 3" />
-        <polyline fill="none" stroke="#c4a35a" strokeWidth="2" points={s.map((p) => `${x(p[0])},${y(p[1])}`).join(' ')} />
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-32 w-full" role="img" aria-label="Conducted tempo over the performance">
+        <line x1="8" x2={W - 8} y1={y(record.referenceBpm)} y2={y(record.referenceBpm)} stroke="#ff8a6b" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />
+        <polyline fill="none" stroke="#ffc83d" strokeWidth="2.5" vectorEffect="non-scaling-stroke" points={s.map((p) => `${x(p[0])},${y(p[1])}`).join(' ')} />
       </svg>
-      <figcaption className="text-xs text-ivory-mute">Your conducted tempo (gold) · written tempo (dashed) · {Math.round(lo + 5)}–{Math.round(hi - 5)} BPM</figcaption>
+      <figcaption className="text-xs text-ivory-mute">Your conducted tempo (yellow) and the written tempo (dashed), {Math.round(lo + 5)}–{Math.round(hi - 5)} BPM</figcaption>
     </figure>
   )
 }
@@ -41,8 +42,8 @@ function DynamicsBars({ record }: { record: SessionRecord }) {
       <div className="flex h-24 items-end gap-2" role="img" aria-label="Seconds spent at each dynamic marking">
         {DYNAMIC_MARKS.map((m) => (
           <div key={m} className="flex flex-1 flex-col items-center gap-1">
-            <div className="w-full rounded-sm bg-bronze" style={{ height: `${Math.max(2, (d.secondsByMark[m] / max) * 72)}px` }} title={`${d.secondsByMark[m].toFixed(1)} s`} />
-            <span className="font-serif text-sm italic text-ivory-dim">{m}</span>
+            <div className="w-full rounded-md bg-bronze" style={{ height: `${Math.max(2, (d.secondsByMark[m] / max) * 72)}px` }} title={`${d.secondsByMark[m].toFixed(1)} s`} />
+            <span className="font-display text-sm text-ivory-dim">{m}</span>
           </div>
         ))}
       </div>
@@ -74,12 +75,11 @@ export function Analytics() {
   const passed = exercises.filter((e) => e.result.passed).length
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
-      <p className="eyebrow">Performance analytics</p>
-      <h1 className="mt-3 text-5xl">Your performances</h1>
-      <p className="mt-4 max-w-2xl text-ivory-dim">
+    <section className="mx-auto max-w-[90rem] px-4 pb-24 pt-10 sm:px-8">
+      <h1 className="text-[clamp(1.6rem,8.4vw,3.75rem)]">Your performances</h1>
+      <p className="mt-5 max-w-3xl text-ivory-dim">
         Recorded from your own sessions and stored only in this browser. Every figure says where it comes from:{' '}
-        <StatusTag kind="measured" /> counted or timed directly, <StatusTag kind="estimate" /> derived from the gesture recogniser’s own analysis (not ground truth), or <StatusTag kind="unavailable" /> there was no data — never filled in with a guess.
+        <StatusTag kind="measured" /> counted or timed directly, <StatusTag kind="estimate" /> derived from the gesture recogniser’s own analysis (not ground truth), or <StatusTag kind="unavailable" /> there was no data, and it is never filled in with a guess.
       </p>
 
       {records.length === 0 ? (
@@ -93,11 +93,11 @@ export function Analytics() {
           {total && (
             <div>
               <h2 className="mb-5 text-2xl">Practice history</h2>
-              <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
-                <MetricCard label="Sessions" value={total.sessions} kind="measured" note={`${total.withHands} with your camera · ${total.completed} played to the end`} />
+              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <MetricCard label="Sessions" value={total.sessions} kind="measured" note={`${total.withHands} with your camera, ${total.completed} played to the end`} />
                 <MetricCard label="Total playing time" value={formatSeconds(total.totalPlayingSec)} kind="measured" />
                 <MetricCard label="Average tempo consistency" value={total.consistency === null ? null : `${pct(total.consistency)}%`} kind="estimate" note="Camera sessions only." />
-                <MetricCard label="Average hand tracking" value={total.trackingRight === null ? null : `R ${pct(total.trackingRight)}% · L ${pct(total.trackingLeft)}%`} kind="measured" note="Share of frames each hand was seen." />
+                <MetricCard label="Average hand tracking" value={total.trackingRight === null ? null : `R ${pct(total.trackingRight)}%, L ${pct(total.trackingLeft)}%`} kind="measured" note="Share of frames each hand was seen." />
                 <MetricCard label="Exercises passed" value={exercises.length ? `${passed} of ${exercises.length} attempted` : null} kind="measured" note="From the Academy." />
               </dl>
             </div>
@@ -109,15 +109,15 @@ export function Analytics() {
                 <div>
                   <h2 className="text-2xl">{selected.compositionTitle}</h2>
                   <p className="text-sm text-ivory-dim">
-                    {new Date(selected.startedAt).toLocaleString()} · conducted in {selected.timeSignature} · {selected.completed ? 'played to the end' : 'stopped early'} · {sourceLabel(selected.source)}
+                    {new Date(selected.startedAt).toLocaleString()}, conducted in {selected.timeSignature}, {selected.completed ? 'played to the end' : 'stopped early'}, {sourceLabel(selected.source)}
                   </p>
                 </div>
-                {selected.source === 'demo' && <StatusTag kind="demo">Synthetic conductor</StatusTag>}
+                <div className="flex flex-wrap items-center gap-3">{selected.source === 'demo' && <StatusTag kind="demo">Synthetic conductor</StatusTag>}<PosterButton record={selected} /></div>
               </div>
-              <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
+              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <MetricCard label="Duration played" value={formatSeconds(selected.playingSec)} kind="measured" note="Audio clock; pauses excluded." />
                 <MetricCard label="Beats detected" value={selected.source === 'none' ? null : selected.beats.accepted} kind="measured" note={selected.source === 'none' ? undefined : `${selected.beats.usedForTempo} used for tempo`} />
-                <MetricCard label="Average tempo" value={selected.tempo.averageBpm === null ? null : `${Math.round(selected.tempo.averageBpm)} BPM`} kind="estimate" note={selected.tempo.minBpm === null ? undefined : `${Math.round(selected.tempo.minBpm)}–${Math.round(selected.tempo.maxBpm!)} · written ${Math.round(selected.referenceBpm)}`} />
+                <MetricCard label="Average tempo" value={selected.tempo.averageBpm === null ? null : `${Math.round(selected.tempo.averageBpm)} BPM`} kind="estimate" note={selected.tempo.minBpm === null ? undefined : `${Math.round(selected.tempo.minBpm)}–${Math.round(selected.tempo.maxBpm!)}, written ${Math.round(selected.referenceBpm)}`} />
                 <MetricCard label="Tempo consistency" value={selected.tempo.consistency === null ? null : `${pct(selected.tempo.consistency)}%`} kind="estimate" note="How even consecutive beats were. Intentional tempo changes are not penalised." />
                 <MetricCard label="Pattern adherence" value={selected.patternAdherence === null ? null : `${pct(selected.patternAdherence)}%`} kind="estimate" note="The recogniser’s own view of how well your strokes fit the pattern — there is no reference to compare against." />
                 <MetricCard label="Right hand tracked" value={selected.tracking.right === null ? null : `${pct(selected.tracking.right)}%`} kind="measured" />
@@ -149,7 +149,7 @@ export function Analytics() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <caption className="sr-only">Recorded performances</caption>
-                <thead className="text-[11px] uppercase tracking-widest text-ivory-mute">
+                <thead className="text-xs text-ivory-mute">
                   <tr><th className="pb-2 pr-3">When</th><th className="pb-2 pr-3">Piece</th><th className="pb-2 pr-3">Played</th><th className="pb-2 pr-3">Source</th><th className="pb-2 pr-3">Consistency</th><th className="pb-2" /></tr>
                 </thead>
                 <tbody>
@@ -179,8 +179,8 @@ export function Analytics() {
           <ul className="divide-y divide-ivory/10 border-y hairline text-sm">
             {exercises.map((e) => (
               <li key={`${e.lessonId}/${e.exerciseId}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span>{LESSONS.find((l) => l.id === e.lessonId)?.title ?? e.lessonId} · {e.exerciseId}</span>
-                <span className="text-ivory-dim">{e.result.passed ? 'Passed' : 'Not yet passed'} · best {Math.round(e.result.bestScore)}% · {e.result.attempts} attempt{e.result.attempts === 1 ? '' : 's'} <StatusTag kind="measured" /></span>
+                <span>{LESSONS.find((l) => l.id === e.lessonId)?.title ?? e.lessonId}, {e.exerciseId}</span>
+                <span className="text-ivory-dim">{e.result.passed ? 'Passed' : 'Not yet passed'}, best {Math.round(e.result.bestScore)}%, {e.result.attempts} attempt{e.result.attempts === 1 ? '' : 's'} <StatusTag kind="measured" /></span>
               </li>
             ))}
           </ul>
