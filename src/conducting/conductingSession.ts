@@ -4,6 +4,7 @@ import type { AudioBackend } from '@/audio/backend'
 import { AudioEngine, type AudioSnapshot } from '@/audio/engine'
 import { Mixer, type MixerState } from '@/audio/mixer'
 import { shapeExpression, expressionMode, type ExpressionMode } from '@/audio/expression'
+import { applyTwist, twistInfo, type TwistId } from '@/audio/twist'
 import { isUserPiece, userPieceBytes } from '@/library/userPiece'
 import type { Score, ScoreTrack } from '@/audio/score'
 import type { SequencerOptions } from '@/audio/sequencer'
@@ -61,6 +62,8 @@ export interface StudioSnapshot {
   loadError: string | null
   tracks: ScoreTrack[]
   timeSignature: TimeSignature
+  /** The joke being played on the score (see audio/twist.ts). */
+  twist: TwistId
   tempoMode: TempoMode
   /** Fixed-tempo mode: percent of the score's own tempo. */
   fixedTempoPct: number
@@ -112,9 +115,12 @@ export class ConductingSession {
 
   private audio: AudioEngine | null = null
   private score: Score | null = null
-  /** The score as written; `score` is this plus the expressive shaping (when it is on). */
+  /** The score as written; `score` is this plus the twist and the expressive shaping (when they are on). */
   private rawScore: Score | null = null
   private shapedWith: ExpressionMode = 'off'
+  /** The twist `score` was made with; null = unknown (an encore's score), so it is made afresh for the next start. */
+  private twistedWith: TwistId | null = 'none'
+  private shuffles = 0
   private bridge: ConductorBridge
   private recorder = new SessionRecorder()
   private trace = new TraceRecorder()
@@ -143,7 +149,7 @@ export class ConductingSession {
     const saved = getComposition(selectedCompositionId.get())
     const first = (saved?.status === 'available' ? saved : getComposition(DEFAULT_COMPOSITION_ID)) ?? null
     this.store = createStore<StudioSnapshot>({
-      composition: first, load: 'idle', loadError: null, tracks: [], timeSignature: first?.timeSignature ?? '4/4', tempoMode: 'follow', fixedTempoPct: 100,
+      composition: first, load: 'idle', loadError: null, tracks: [], timeSignature: first?.timeSignature ?? '4/4', twist: 'none', tempoMode: 'follow', fixedTempoPct: 100,
       lastBeat: null, lastReject: null, notice: null, summary: null, summaryNote: null, encoreSec: null, encore: false, demo: DEFAULT_DEMO,
     })
     this.audioStore = createStore<AudioSnapshot>(new AudioEngine({ createBackend: deps.createBackend }).snapshot)
@@ -244,10 +250,8 @@ export class ConductingSession {
       const score = await (this.deps.fetchScore ?? defaultFetchScore)(c)
       if (token !== this.loadToken || !this.active) return false
       this.rawScore = score
-      this.shapedWith = expressionMode.get()
-      this.score = shapeExpression(score, this.shapedWith)
-      this.audio?.load(this.score)
-      this.patch({ load: 'ready', tracks: score.tracks, timeSignature: c.timeSignature })
+      this.reshape()
+      this.patch({ load: 'ready', timeSignature: c.timeSignature })
       this.gesture.setTimeSignature(c.timeSignature)
       this.gesture.reset()
       this.applyFixedTempo()
@@ -298,7 +302,9 @@ export class ConductingSession {
           if (this.score !== take.score) audio.load(take.score)
           this.score = take.score
           this.shapedWith = take.shapedWith
-        } else if (this.shapedWith !== expressionMode.get()) this.reshape()
+          this.twistedWith = null
+          this.patch({ tracks: take.score.tracks })
+        } else if (this.shapedWith !== expressionMode.get() || this.twistedWith !== this.store.get().twist || this.twistedWith === 'chairs') this.reshape()
       }
       await audio.init()
       if (!this.active || audio !== this.audio) return false
@@ -322,7 +328,7 @@ export class ConductingSession {
       this.patch({ summary: null, summaryNote: null, notice: null, lastBeat: null, lastReject: null })
       this.takes.begin(this.score, this.shapedWith, { bpm: audio.snapshot.targetBpm ?? this.score.referenceBpm, level: audio.snapshot.dynamicsLevel, mix: this.mixer.state })
       const c = this.store.get().composition!
-      this.recorder.begin({ compositionId: c.id, compositionTitle: c.title, timeSignature: this.store.get().timeSignature, referenceBpm: this.score.referenceBpm, startedAt: (this.deps.clock ?? (() => new Date()))() })
+      this.recorder.begin({ compositionId: c.id, compositionTitle: this.titleWithTwist(c.title), timeSignature: this.store.get().timeSignature, referenceBpm: this.score.referenceBpm, startedAt: (this.deps.clock ?? (() => new Date()))() })
       const ok = audio.play()
       if (!ok) {
         this.recorder.finish({ playingSec: 0, completed: false })
@@ -469,10 +475,23 @@ export class ConductingSession {
     this.reshape()
   }
 
+  /** Play a joke on the score. Only while the music is stopped. */
+  setTwist(twist: TwistId) {
+    if (this.transport === 'playing' || this.transport === 'paused' || this.starting) return
+    this.patch({ twist })
+    this.reshape()
+  }
+  private titleWithTwist(title: string): string {
+    const t = this.store.get().twist
+    return t === 'none' ? title : `${title} (${twistInfo(t).label.toLowerCase()})`
+  }
+
   private reshape() {
     if (!this.rawScore) return
     this.shapedWith = expressionMode.get()
-    this.score = shapeExpression(this.rawScore, this.shapedWith)
+    this.twistedWith = this.store.get().twist
+    this.score = shapeExpression(applyTwist(this.rawScore, this.twistedWith, ++this.shuffles), this.shapedWith)
+    this.patch({ tracks: this.score.tracks })
     this.audio?.load(this.score)
     this.applyFixedTempo()
   }

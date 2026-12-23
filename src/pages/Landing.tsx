@@ -27,6 +27,7 @@ export function Landing() {
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
                 <Link to="/studio" className="btn btn-gold !px-7 !py-3.5 !text-base">Step onto the podium</Link>
+                <Link to="/air" className="textlink">Or play an instrument in the air</Link>
                 <Link to="/academy" className="textlink">Learn to conduct first</Link>
               </div>
               <p className="mt-8 text-sm text-ivory-dim">Your video never leaves this computer. No account, nothing to install, and no camera needed to try it. Works best in Chrome or Edge.</p>

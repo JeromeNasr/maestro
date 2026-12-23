@@ -19,6 +19,7 @@ const page = (load: () => Promise<ComponentType>) => {
 const PAGES: Record<string, ReturnType<typeof page>> = {
   '/library': page(async () => (await import('@/pages/Library')).Library),
   '/studio': page(async () => (await import('@/pages/Studio')).Studio),
+  '/air': page(async () => (await import('@/pages/Air')).Air),
   '/academy': page(async () => (await import('@/pages/Academy')).Academy),
   '/orchestra': page(async () => (await import('@/pages/Orchestra')).Orchestra),
   '/analytics': page(async () => (await import('@/pages/Analytics')).Analytics),

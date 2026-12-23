@@ -29,6 +29,9 @@ export interface PreviewOptions {
   fetchBytes?: (url: string, cacheName: string) => Promise<ArrayBuffer>
 }
 
+/** A note that sounds until it is let go. */
+export interface HeldNote { level(v: number): void; release(): void }
+
 export class InstrumentPreview {
   private ctx: AudioContext | null = null
   private manifest: SampleManifest | null = null
@@ -141,6 +144,50 @@ export class InstrumentPreview {
       this.active = this.active.filter((x) => x !== src)
     }
     return seconds + tail
+  }
+
+  /** Audio clock (seconds); 0 before anything was loaded. */
+  get now(): number {
+    return this.ctx?.currentTime ?? 0
+  }
+  async resume(): Promise<void> {
+    await this.context().resume()
+  }
+
+  /** Start a note that lasts until `release()` (sustained instruments only; call `load(id)` first). */
+  hold(id: InstrumentId, midi: number, level: number): HeldNote | null {
+    const entry = this.manifest?.instruments[id]
+    if (!entry || entry.kind !== 'sustained') return null
+    const ctx = this.context()
+    const s = nearestSample(entry.samples, midi)
+    const src = ctx.createBufferSource()
+    const out = ctx.createGain()
+    src.buffer = this.buffers.get(s.file) ?? null
+    src.loop = true
+    src.loopStart = s.loopStart
+    src.loopEnd = s.loopEnd
+    src.playbackRate.value = playbackRate(midi, s.root, s.cents)
+    src.connect(out)
+    out.connect(ctx.destination)
+    out.gain.setTargetAtTime(level, ctx.currentTime, 0.018)
+    src.start(ctx.currentTime)
+    this.active.push(src)
+    src.onended = () => {
+      this.active = this.active.filter((x) => x !== src)
+      out.disconnect()
+    }
+    let done = false
+    return {
+      level: (v) => {
+        if (!done) out.gain.setTargetAtTime(v, ctx.currentTime, 0.06)
+      },
+      release: () => {
+        if (done) return
+        done = true
+        out.gain.setTargetAtTime(0, ctx.currentTime, 0.05)
+        src.stop(ctx.currentTime + 0.4)
+      },
+    }
   }
 
   /**

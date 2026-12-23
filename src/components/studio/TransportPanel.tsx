@@ -3,6 +3,7 @@ import { formatSeconds } from '@/analytics/metrics'
 import { expressionMode } from '@/audio/expression'
 import type { ConductingSession } from '@/conducting/conductingSession'
 import { useStore } from '@/lib/store'
+import { Audience } from './Audience'
 import { useAudio, useStudio } from './useConductingSession'
 
 const STATUS_TEXT = {
@@ -61,6 +62,7 @@ export function TransportPanel({ session }: { session: ConductingSession }) {
           <input type="checkbox" checked={expressive === 'natural'} onChange={(e) => session.setExpression(e.target.checked ? 'natural' : 'off')} />
           Expressive playback
         </label>
+        <Audience session={session} />
         <p>
           <span data-testid="audio-status" className={status === 'error' ? 'text-gold-soft' : ''}>{status === 'ready' ? `Audio running${facts ? `, ${facts}` : ''}` : status === 'error' ? 'Audio problem' : STATUS_TEXT[status]}</span>
           {status === 'ready' && a.backend && (

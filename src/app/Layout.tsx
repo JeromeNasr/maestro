@@ -6,6 +6,7 @@ import { useStore } from '@/lib/store'
 
 const NAV = [
   { to: '/studio', label: 'Studio' },
+  { to: '/air', label: 'Air' },
   { to: '/library', label: 'Library' },
   { to: '/academy', label: 'Academy' },
   { to: '/orchestra', label: 'Orchestra' },
@@ -16,6 +17,7 @@ const TITLES: Record<string, string> = {
   '/': 'Conduct Your Own Orchestra',
   '/library': 'Library',
   '/studio': 'Conducting Studio',
+  '/air': 'Play the Air',
   '/academy': 'Conducting Academy',
   '/orchestra': 'The Orchestra',
   '/analytics': 'Analytics',

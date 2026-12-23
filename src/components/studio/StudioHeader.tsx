@@ -1,4 +1,5 @@
 import type { ConductingSession } from '@/conducting/conductingSession'
+import { TWISTS, twistInfo, type TwistId } from '@/audio/twist'
 import { COMPOSITIONS } from '@/library/compositions'
 import { selectComposition } from '@/library/selection'
 import { useAudio, useStudio } from './useConductingSession'
@@ -6,7 +7,7 @@ import { useAudio, useStudio } from './useConductingSession'
 const AVAILABLE = COMPOSITIONS.filter((x) => x.status === 'available')
 
 export function StudioHeader({ session }: { session: ConductingSession }) {
-  const s = useStudio(session, (x) => ({ c: x.composition, ts: x.timeSignature }))
+  const s = useStudio(session, (x) => ({ c: x.composition, ts: x.timeSignature, twist: x.twist }))
   const locked = useAudio(session, (a) => a.transport === 'playing' || a.transport === 'paused')
   const c = s.c
   return (
@@ -14,6 +15,7 @@ export function StudioHeader({ session }: { session: ConductingSession }) {
       <div className="min-w-0">
         <h1 className="text-3xl sm:text-4xl">{c?.title ?? 'No composition selected'}</h1>
         {c && <p className="mt-1.5 text-ivory-dim">{c.composer}</p>}
+        {s.twist !== 'none' && <p className="mt-1.5 text-gold" data-testid="twist-says">{twistInfo(s.twist).says}</p>}
       </div>
       <div className="flex flex-wrap items-end gap-3 text-sm text-ivory-dim">
         <label className="flex flex-col gap-1">
@@ -28,6 +30,12 @@ export function StudioHeader({ session }: { session: ConductingSession }) {
           >
             {c && !AVAILABLE.includes(c) && <option value={c.id}>{c.title}</option>}
             {AVAILABLE.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          Twist
+          <select value={s.twist} disabled={locked || !c} title={locked ? 'Stop the piece to change the twist' : 'Play a joke on the score'} onChange={(e) => session.setTwist(e.target.value as TwistId)} className="field px-2 py-2 disabled:opacity-60">
+            {TWISTS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
         </label>
         <label className="flex flex-col gap-1">
