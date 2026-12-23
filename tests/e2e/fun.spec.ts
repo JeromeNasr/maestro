@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 
 test('air instrument: press, drag, let go, and a whole tune by keyboard', async ({ page }) => {
@@ -49,4 +50,69 @@ test('a twist changes who plays, and the orchestra tunes', async ({ page }) => {
   await expect.poll(() => page.getByTestId('position').getAttribute('data-bar'), { timeout: 20_000 }).toBe('2')
   await page.keyboard.press('Escape')
   await expect(page.getByLabel('Twist')).toBeEnabled()
+})
+
+test('loop: record a layer, hear it repeat, save it as a sound file that is not silent', async ({ page }) => {
+  await page.goto('/air')
+  const loop = page.getByTestId('loop')
+  await loop.getByRole('button', { name: 'Record a layer' }).click()
+  await expect(loop).toHaveAttribute('data-rec', 'on', { timeout: 30_000 })
+  for (const k of ['a', 'd', 'g']) {
+    await page.keyboard.down(k)
+    await page.waitForTimeout(900)
+    await page.keyboard.up(k)
+  }
+  await expect(page.getByTestId('air-field')).toHaveAttribute('data-layers', '1', { timeout: 20_000 })
+  const file = page.waitForEvent('download')
+  await loop.getByRole('button', { name: 'Save as a sound file' }).click()
+  const d = await file
+  expect(d.suggestedFilename()).toBe('my-maestro-loop.wav')
+  const wav = readFileSync(await d.path())
+  let peak = 0
+  for (let i = 44; i + 1 < wav.length; i += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(i)))
+  expect(peak).toBeGreaterThan(1500)
+  expect(peak).toBeLessThan(32767)
+  expect(wav.length).toBeGreaterThan(44_100 * 4 * 20)
+  await loop.getByRole('button', { name: 'Remove Violins' }).click()
+  await expect(loop.getByRole('button', { name: 'Record a layer' })).toBeEnabled()
+})
+
+test('echo: a wrong note ends it and it can be tried again', async ({ page }) => {
+  await page.goto('/air')
+  const field = page.getByTestId('air-field')
+  await page.getByLabel('Notes').selectOption('echo')
+  const echo = page.getByTestId('echo')
+  await expect.poll(() => field.getAttribute('data-lane'), { timeout: 30_000, intervals: [50] }).not.toBe('')
+  const lane = Number(await field.getAttribute('data-lane'))
+  await expect(echo).toHaveAttribute('data-phase', 'repeat')
+  await page.getByRole('heading', { level: 1 }).click()
+  await page.keyboard.down('asdfghjk'[lane])
+  await expect(echo).toContainText('Your best is 1')
+  await page.keyboard.up('asdfghjk'[lane])
+  await expect(echo).toHaveAttribute('data-phase', 'repeat', { timeout: 10_000 })
+  const wrong = lane === 7 ? 0 : 7
+  await page.keyboard.down('asdfghjk'[lane]) // the first note right again, then one that is out of reach of the second
+  await expect(echo).toContainText('1 of 2')
+  await page.keyboard.up('asdfghjk'[lane])
+  await page.keyboard.down('asdfghjk'[Math.abs(wrong - lane) > 3 ? wrong : 0])
+  await expect(echo).toHaveAttribute('data-phase', 'lost')
+  await page.keyboard.up('asdfghjk'[Math.abs(wrong - lane) > 3 ? wrong : 0])
+  await echo.getByRole('button', { name: 'Try again' }).click()
+  await expect(echo).toHaveAttribute('data-phase', 'listen')
+})
+
+test('guess the instrument, and a surprise in the Studio', async ({ page }) => {
+  await page.goto('/orchestra')
+  const game = page.getByTestId('guess')
+  await game.getByRole('button', { name: 'Play the first one' }).click()
+  await game.locator('button[aria-disabled]').first().click()
+  await expect(game.getByRole('status')).not.toHaveText('')
+  await game.getByRole('button', { name: /Next one|Start again/ }).click()
+  await expect(game.getByRole('status')).toHaveText('')
+  await page.goto('/studio')
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: 'Surprise me' }).click()
+  await expect(page.getByTestId('twist-says')).toBeVisible()
+  await expect(page.getByLabel('Composition')).not.toHaveValue('aurora-etude')
+  await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeEnabled()
 })

@@ -32,7 +32,7 @@ describe('SolfegeKeys', () => {
   it('shows Do Re Mi Fa Sol La Si Do and plays the right pitch', () => {
     const { unmount } = render(<SolfegeKeys />)
     const keys = screen.getAllByRole('button')
-    expect(keys.map((k) => k.getAttribute('aria-label'))).toEqual(['Do4', 'Re4', 'Mi4', 'Fa4', 'Sol4', 'La4', 'Si4', 'Do5'])
+    expect(keys.map((k) => k.querySelector('span')!.textContent)).toEqual(['Do4', 'Re4', 'Mi4', 'Fa4', 'Sol4', 'La4', 'Si4', 'Do5'])
     fireEvent.click(keys[5])
     const ctx = FakeCtx.all[0]
     expect(ctx.freqs[0]).toBeCloseTo(440, 3)

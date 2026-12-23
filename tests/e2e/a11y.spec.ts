@@ -9,7 +9,7 @@ async function scan(page: Page, label: string) {
   expect(summary, `${label}: ${summary.join('\n')}`).toEqual([])
 }
 
-for (const [name, path] of [['landing', '/'], ['library', '/library'], ['academy', '/academy'], ['air', '/air'], ['analytics', '/analytics'], ['not found', '/nope']] as const) {
+for (const [name, path] of [['landing', '/'], ['library', '/library'], ['academy', '/academy'], ['air', '/air'], ['orchestra', '/orchestra'], ['analytics', '/analytics'], ['not found', '/nope']] as const) {
   test(`${name} page has no serious accessibility violations`, async ({ page }) => {
     await page.goto(path)
     await page.waitForLoadState('networkidle')

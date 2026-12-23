@@ -31,7 +31,7 @@ No camera? **Virtual conductor** (synthetic hands, clearly labelled) drives the 
 `npm ci` installs the exact versions in `package-lock.json` and, via `postinstall`, copies the MediaPipe WASM runtime into `public/` (the hand model is committed in the repo, so nothing else is downloaded).
 
 ## What's in it
-- **Studio** — the orchestra drawn as seats around your podium, lighting up as each desk plays; a scrolling score; camera with hand overlay; live tempo, beat and dynamics; a mixer with real output meters; concert view (fullscreen); **Encore**, which replays your performance as you conducted it; a poster drawn from what you did; practice goals; a game in which the score makes wishes (faster, softer, back in tempo) and you have to get the orchestra there; a step-by-step guide for the first performance; twists on any piece (upside down, backwards, minor for major, swing, everyone on tuba); an air instrument and air drums played with your hands; tuning before and applause after; tap-to-conduct without a camera; an experimental baton tracker.
+- **Studio** — the orchestra drawn as seats around your podium, lighting up as each desk plays; a scrolling score; camera with hand overlay; live tempo, beat and dynamics; a mixer with real output meters; concert view (fullscreen); **Encore**, which replays your performance as you conducted it; a poster drawn from what you did; practice goals; a game in which the score makes wishes (faster, softer, back in tempo) and you have to get the orchestra there; a step-by-step guide for the first performance; twists on any piece (upside down, backwards, minor for major, swing, everyone on tuba); an air instrument and air drums played with your hands, with a loop recorder, a second instrument for the left hand and an echo game; guess the instrument; tuning before and applause after; tap-to-conduct without a camera; an experimental baton tracker.
 - **Library** — five classics (Beethoven 5/I, two movements of Eine kleine Nachtmusik, Spring/I, Brandenburg 1/I) with their sources and licences, three original pieces, and your own MIDI files.
 - **Academy** — 14 lessons with quizzes, a tap-tempo exercise, camera exercises judged by the real recogniser, and an inner-pulse test. Progress counts only what you did.
 - **Orchestra** — click any desk to hear the recorded instrument and its range.
@@ -42,7 +42,7 @@ No camera? **Virtual conductor** (synthetic hands, clearly labelled) drives the 
 |---|---|
 | `npm run dev` / `npm run preview` | dev server (5173) / serve the production build (4173) |
 | `npm run verify` | typecheck + lint + unit tests + production build |
-| `npm test` | Vitest (816 tests) |
+| `npm test` | Vitest (827 tests) |
 | `npm run test:e2e` | Playwright in Chromium (first time: `npx playwright install chromium`) |
 | `npm run generate:midi` | regenerate the original compositions' `.mid` files |
 

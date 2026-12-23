@@ -66,12 +66,12 @@ export function InstrumentListen({ i, preview }: { i: InstrumentLore; preview: I
   const playing = mode === 'one' || mode === 'range'
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3" data-testid={`listen-${i.sound}`}>
-      <button type="button" className="btn btn-ghost !py-1.5 text-xs" disabled={busy} onClick={() => run('one')} aria-label={mode === 'one' ? `Stop the ${i.name.toLowerCase()}` : `Hear the ${i.name.toLowerCase()}`}>
-        {mode === 'one' ? 'Stop' : busy ? 'Loading…' : i.range ? '▶ Hear it' : '▶ Hear it, soft then loud'}
+      <button type="button" className="btn btn-ghost !py-1.5 text-xs" disabled={busy} onClick={() => run('one')}>
+        {mode === 'one' ? 'Stop' : busy ? 'Loading…' : i.range ? 'Hear it' : 'Hear it, soft then loud'}<span className="sr-only"> ({i.name.toLowerCase()})</span>
       </button>
       {i.range && (
-        <button type="button" className="btn btn-ghost !py-1.5 text-xs" disabled={busy} onClick={() => run('range')} aria-label={mode === 'range' ? `Stop the ${i.name.toLowerCase()}` : `Play the whole range of the ${i.name.toLowerCase()}`}>
-          {mode === 'range' ? 'Stop' : '↗ Play the whole range'}
+        <button type="button" className="btn btn-ghost !py-1.5 text-xs" disabled={busy} onClick={() => run('range')}>
+          {mode === 'range' ? 'Stop' : 'Play the whole range'}<span className="sr-only"> ({i.name.toLowerCase()})</span>
         </button>
       )}
       <span className="min-w-[4rem] font-display text-xl tabular-nums text-gold" aria-live="off">{playing && now !== null ? noteName(now) : ''}</span>

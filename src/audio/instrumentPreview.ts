@@ -30,7 +30,12 @@ export interface PreviewOptions {
 }
 
 /** A note that sounds until it is let go. */
-export interface HeldNote { level(v: number): void; release(): void }
+export interface HeldNote {
+  level(v: number): void
+  /** Slide to another pitch (fractions allowed) by changing the speed of the same recording. */
+  bend(midi: number): void
+  release(): void
+}
 
 export class InstrumentPreview {
   private ctx: AudioContext | null = null
@@ -69,6 +74,23 @@ export class InstrumentPreview {
       this.ctx = make()
     }
     return this.ctx
+  }
+
+  /** Everything goes through one limiter, so chords, two hands and several loops together cannot clip. */
+  private bus: AudioNode | null = null
+  private output(ctx: AudioContext): AudioNode {
+    if (this.bus) return this.bus
+    if (typeof ctx.createDynamicsCompressor !== 'function') return (this.bus = ctx.destination)
+    const limit = ctx.createDynamicsCompressor()
+    limit.threshold.value = -9
+    limit.ratio.value = 14
+    limit.attack.value = 0.003
+    limit.release.value = 0.2
+    const trim = ctx.createGain()
+    trim.gain.value = 0.72 // the browser's compressor adds make-up gain of its own
+    limit.connect(trim)
+    trim.connect(ctx.destination)
+    return (this.bus = limit)
   }
 
   /** Fetch + decode every file of an instrument (cached after the first time). */
@@ -110,7 +132,7 @@ export class InstrumentPreview {
     const entry = this.manifest?.instruments[id]
     if (!entry) return 0
     const out = ctx.createGain()
-    out.connect(ctx.destination)
+    out.connect(this.output(ctx))
     const src = ctx.createBufferSource()
     let rate = 1
     let tail = 0.3
@@ -154,6 +176,24 @@ export class InstrumentPreview {
     await this.context().resume()
   }
 
+  /** A metronome tick. */
+  tick(when: number, strong: boolean): void {
+    const ctx = this.context()
+    const o = ctx.createOscillator()
+    const g = ctx.createGain()
+    o.frequency.value = strong ? 1760 : 1175
+    g.gain.setValueAtTime(strong ? 0.16 : 0.09, when)
+    g.gain.exponentialRampToValueAtTime(0.0001, when + 0.06)
+    o.connect(g)
+    g.connect(this.output(ctx))
+    o.start(when)
+    o.stop(when + 0.07)
+    this.active.push(o)
+    o.onended = () => {
+      this.active = this.active.filter((x) => x !== o)
+    }
+  }
+
   /** Start a note that lasts until `release()` (sustained instruments only; call `load(id)` first). */
   hold(id: InstrumentId, midi: number, level: number): HeldNote | null {
     const entry = this.manifest?.instruments[id]
@@ -168,7 +208,7 @@ export class InstrumentPreview {
     src.loopEnd = s.loopEnd
     src.playbackRate.value = playbackRate(midi, s.root, s.cents)
     src.connect(out)
-    out.connect(ctx.destination)
+    out.connect(this.output(ctx))
     out.gain.setTargetAtTime(level, ctx.currentTime, 0.018)
     src.start(ctx.currentTime)
     this.active.push(src)
@@ -180,6 +220,9 @@ export class InstrumentPreview {
     return {
       level: (v) => {
         if (!done) out.gain.setTargetAtTime(v, ctx.currentTime, 0.06)
+      },
+      bend: (to) => {
+        if (!done) src.playbackRate.setTargetAtTime(playbackRate(to, s.root, s.cents), ctx.currentTime, 0.035)
       },
       release: () => {
         if (done) return
@@ -241,8 +284,9 @@ export class InstrumentPreview {
   close(): void {
     this.stop()
     this.closed = true
-    void this.ctx?.close()
+    void this.ctx?.close?.() // (an offline context has nothing to close)
     this.ctx = null
+    this.bus = null
     this.buffers.clear()
   }
 }

@@ -4,7 +4,7 @@
 
 | Command | What it runs |
 |---|---|
-| `npm test` | Vitest, 67+ files / 816 tests: gesture engine (stroke segmenter, pattern tracker 2/4·3/4·4/4, tempo estimator, dynamics, cues, tracking loss/recovery, false gestures) on synthetic landmark trajectories; MIDI parsing, section mapping, sequencer scheduling and tempo glide, mixer mute/solo, dynamics, audio lifecycle; session recorder, analytics, Academy progress; camera errors/cleanup; Studio UI. |
+| `npm test` | Vitest, 67+ files / 827 tests: gesture engine (stroke segmenter, pattern tracker 2/4·3/4·4/4, tempo estimator, dynamics, cues, tracking loss/recovery, false gestures) on synthetic landmark trajectories; MIDI parsing, section mapping, sequencer scheduling and tempo glide, mixer mute/solo, dynamics, audio lifecycle; session recorder, analytics, Academy progress; camera errors/cleanup; Studio UI. |
 | `npm run test:e2e` | Playwright (Chromium, fake capture device): 27 specs in the `fake-camera` project — pages, navigation, camera permission flow, calibration, Studio, audio init, demo playback, tempo affects scheduled events, dynamics change level, mute/solo, stop releases AudioContexts, sessions saved, analytics real, axe accessibility, privacy (no external requests), UI frame-rate guard. |
 | `MAESTRO_FAKE_HAND_VIDEO=<y4m> npm run test:e2e` | Optional extra project: real MediaPipe detection on a hand video through the worker. The hand video is not committed (see `LICENSES.md`). |
 | `npm run verify` | typecheck + lint + unit tests + production build. |
@@ -78,5 +78,6 @@ Still needs ears: the instrument balance, the quality of the sustain loops, timp
 - Camera advice: try a dark room, sitting very close, and standing far away.
 - Play a game: get the orchestra to each wish; is the time fair with real hands?
 - Air page: does an open hand sound and a fist rest every time? Do the drums feel late? Try Ode to Joy.
+- Air loop: record three layers with real hands; is the rhythm right with "Tidy up my rhythm" on and off? Try the slide, the left-hand instrument and Echo.
 - Twists: listen to Beethoven upside down and Mozart in minor. Let a short piece end and judge the applause by ear.
 - On a weak laptop: compare Auto, Full and Lite at the bottom of the Studio.

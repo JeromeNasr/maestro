@@ -3,16 +3,18 @@ import { DEFAULT_GESTURE_CONFIG } from '@/config/gestureConfig'
 import { DemoSource } from '@/vision/demoSource'
 import { HandPipeline } from '@/vision/handPipeline'
 import { laneBand } from './airField'
-import { AirSession } from './airSession'
+import { AirSession, bestEcho } from './airSession'
+import { BEAT, LOOP_SEC } from './loop'
 
 function rig() {
   const log: string[] = []
+  const notes: { id: string; midi: number; when: number; seconds: number }[] = []
   const player = {
-    now: 0, load: async (id: string) => void log.push(`load ${id}`), resume: async () => {}, stop: () => {}, close: () => log.push('close'),
-    hold: (id: string, midi: number) => { log.push(`${id} ${midi}`); return { level() {}, release() { log.push('off') } } },
-    note: (id: string) => log.push(`hit ${id}`),
+    now: 0, tick: () => void log.push('tick'), load: async (id: string) => void log.push(`load ${id}`), resume: async () => {}, stop: () => {}, close: () => log.push('close'),
+    hold: (id: string, midi: number) => { log.push(`${id} ${midi}`); return { level() {}, bend(m: number) { log.push(`bend ${m.toFixed(1)}`) }, release() { log.push('off') } } },
+    note: (id: string, midi: number, when: number, seconds: number) => { notes.push({ id, midi, when, seconds }); log.push(`hit ${id}`) },
   }
-  return { log, air: new AirSession(() => player as unknown as InstrumentPreview) }
+  return { log, notes, player, air: new AirSession(() => player as unknown as InstrumentPreview, () => 0.4, () => 0) }
 }
 /** Synthetic hands through the real landmark pipeline, as in the app. */
 function hands(air: AirSession, right: (t: number) => { x: number; y: number }, sec: number) {
@@ -45,6 +47,79 @@ describe('AirSession', () => {
     expect(hits.length).toBeGreaterThanOrEqual(5)
     expect(hits.length).toBeLessThanOrEqual(7)
     expect(new Set(hits)).toEqual(new Set(['hit snareDrum']))
+  })
+  it('two hands play two instruments, and sliding bends instead of starting again', async () => {
+    const { air, log } = rig()
+    air.setSecond('tuba')
+    await air.enable()
+    air.play(2, 0, 0)
+    air.play(5, 0, 1)
+    expect(log.filter((l) => /^(violins|tuba) \d/.test(l))).toEqual(['violins 64', 'tuba 48'])
+    air.rest(1)
+    expect([air.store.get().lane, air.store.get().lane2]).toEqual([2, null])
+    air.rest()
+    air.setSlide(true)
+    log.length = 0
+    const [a, b] = [laneBand(2), laneBand(3)]
+    air.play(2, 0, 0, a.top + a.height / 2)
+    air.play(3, 40, 0, b.top + b.height / 2)
+    expect(log).toEqual(['violins 64', 'bend 67.0'])
+  })
+  it('records a layer: counted in, tidied, repeated for ever, and it can be removed', async () => {
+    vi.useFakeTimers()
+    const { air, player, notes, log } = rig()
+    await air.enable()
+    await air.record()
+    const run = (sec: number, each?: (t: number) => void) => {
+      const end = player.now + sec
+      while (player.now < end - 1e-9) {
+        player.now += 0.05
+        each?.(player.now)
+        air.pass()
+      }
+    }
+    const start = 4 * BEAT + 0.1
+    // Mi a little early for beat 1, Sol a little late for beat 3
+    run(start + LOOP_SEC + 0.2, (t) => {
+      const at = t - start
+      air.play(at >= -0.06 && at < 1.2 ? 2 : at >= 2 * BEAT + 0.07 && at < 3 * BEAT ? 3 : null, t * 1000)
+    })
+    expect(log.filter((l) => l === 'tick').length).toBe(20) // 4 to count in and 16 while recording
+    const s = air.store.get()
+    expect(s.rec).toBeNull()
+    expect(s.layers.map((l) => [l.name, l.notes.map((n) => [n.midi, +(n.at / BEAT).toFixed(2)])])).toEqual([['Violins', [[64, 0], [67, 2]]]])
+    run(LOOP_SEC * 2)
+    const first = notes.filter((n) => n.midi === 64).map((n) => n.when)
+    expect(first.length).toBeGreaterThanOrEqual(3)
+    expect(first[2] - first[1]).toBeCloseTo(LOOP_SEC, 5)
+    air.removeLayer(s.layers[0].key)
+    const before = notes.length
+    run(LOOP_SEC)
+    expect(notes.length).toBe(before)
+    expect(air.store.get().beat).toBeNull()
+    air.close()
+    vi.useRealTimers()
+  })
+  it('echo: listens, repeats, grows, remembers the best and ends on a wrong note', async () => {
+    vi.useFakeTimers()
+    const { air } = rig()
+    air.startEcho()
+    await vi.advanceTimersByTimeAsync(1300)
+    let t = 0
+    const hold = (lane: number) => { for (let i = 0; i < 12; i++) air.play(lane, (t += 60)) }
+    const e = () => air.store.get().echo!
+    expect(e()).toMatchObject({ phase: 'repeat', length: 1 })
+    hold(3) // 0.4 of eight lanes
+    expect(bestEcho.get()).toBe(1)
+    await vi.advanceTimersByTimeAsync(2300)
+    expect(e()).toMatchObject({ phase: 'repeat', length: 2, at: 0 })
+    air.play(null, (t += 60))
+    hold(7)
+    expect(e().phase).toBe('lost')
+    air.setScale('five')
+    expect(air.store.get().echo).toBeNull()
+    air.close()
+    vi.useRealTimers()
   })
   it('a tune is followed note by note', async () => {
     const { air } = rig()

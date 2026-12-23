@@ -56,11 +56,11 @@ export function SolfegeKeys() {
       <div className="flex gap-1.5" role="group" aria-label="Do-re-mi keyboard">
         {MAJOR_STEPS.map((step, i) => (
           <button
-            key={i} type="button" onClick={() => play(i)} aria-label={`${noteName(START + step)}`}
+            key={i} type="button" onClick={() => play(i)}
             className={`flex h-36 flex-1 flex-col items-center justify-end rounded-b-md border pb-3 text-sm transition-[background-color,transform,border-color] duration-150 ${lit === i ? 'translate-y-1 border-gold bg-gold/30 text-gold' : 'border-ivory/15 bg-ivory/[.06] text-ivory-dim hover:border-gold/50 hover:bg-ivory/10'}`}
           >
-            <span className="font-display text-xl">{noteName(START + step, { octave: false })}</span>
-            <span className="mt-0.5 text-xs text-ivory-mute">{KEYS[i]}</span>
+            <span className="font-display text-xl">{noteName(START + step, { octave: false })}<span className="sr-only">{Math.floor((START + step) / 12) - 1}</span></span>
+            <span aria-hidden="true" className="mt-0.5 text-xs text-ivory-mute">{KEYS[i]}</span>
           </button>
         ))}
       </div>

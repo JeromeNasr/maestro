@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { InstrumentPreview } from '@/audio/instrumentPreview'
+import { GuessGame } from '@/components/orchestra/GuessGame'
 import { InstrumentListen } from '@/components/orchestra/InstrumentListen'
 import { StageSvg } from '@/components/stage/StageSvg'
 import { FAMILY_COLOR } from '@/lib/theme'
@@ -76,6 +77,8 @@ export function Orchestra() {
           <p className="mt-3 text-sm text-ivory-dim">A typical stage from above, podium at the bottom. Choose a desk to read about it. Seating varies between orchestras.</p>
         </div>
       </section>
+
+      <GuessGame preview={preview} />
 
       {FAMILIES.map((f) => (
         <section key={f.id} id={f.id} aria-labelledby={`h-${f.id}`} className="mb-14">

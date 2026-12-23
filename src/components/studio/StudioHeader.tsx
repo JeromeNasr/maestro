@@ -6,6 +6,16 @@ import { useAudio, useStudio } from './useConductingSession'
 
 const AVAILABLE = COMPOSITIONS.filter((x) => x.status === 'available')
 
+/** A piece and a twist nobody asked for (never the ones that are on already). */
+function surprise(session: ConductingSession) {
+  const now = session.snapshot
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(Math.random() * xs.length)]
+  const c = pick(AVAILABLE.filter((x) => x.id !== now.composition?.id))
+  session.setTwist(pick(TWISTS.filter((t) => t.id !== 'none' && t.id !== now.twist)).id)
+  selectComposition(c.id)
+  void session.selectComposition(c.id)
+}
+
 export function StudioHeader({ session }: { session: ConductingSession }) {
   const s = useStudio(session, (x) => ({ c: x.composition, ts: x.timeSignature, twist: x.twist }))
   const locked = useAudio(session, (a) => a.transport === 'playing' || a.transport === 'paused')
@@ -18,6 +28,7 @@ export function StudioHeader({ session }: { session: ConductingSession }) {
         {s.twist !== 'none' && <p className="mt-1.5 text-gold" data-testid="twist-says">{twistInfo(s.twist).says}</p>}
       </div>
       <div className="flex flex-wrap items-end gap-3 text-sm text-ivory-dim">
+        <button type="button" className="btn btn-ghost" disabled={locked} title="Another piece, with a twist" onClick={() => surprise(session)}>Surprise me</button>
         <label className="flex flex-col gap-1">
           Composition
           <select

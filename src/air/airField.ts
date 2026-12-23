@@ -32,9 +32,39 @@ export const laneBand = (lane: number, lanes = LANES) => ({ top: BOTTOM - ((lane
 /** Left hand height → loudness of the held note. */
 export const levelAt = (y: number): number => 0.06 + 0.5 * Math.min(1, Math.max(0, (0.85 - y) / 0.65))
 
-/** An open hand plays, a fist rests. In between nothing changes. */
-export function openHand(fingers: number, was: boolean): boolean {
-  return fingers >= 3 ? true : fingers <= 1 ? false : was
+/**
+ * How open a hand is: fingertip distance from the wrist compared with the knuckle's, averaged over the four fingers. About 1 for a fist and
+ * 1.7 for a flat hand. The average is used because a single finger is often misread when the hand is tilted or blurred.
+ */
+export function openness(lm: readonly { x: number; y: number }[], aspect: number): number | null {
+  if (lm.length < 21) return null
+  const d = (a: number) => Math.hypot((lm[a].x - lm[0].x) * aspect, lm[a].y - lm[0].y)
+  let sum = 0
+  for (const k of [5, 9, 13, 17]) sum += d(k + 3) / Math.max(1e-6, d(k))
+  return sum / 4
+}
+/** An open hand plays, a fist rests; in between nothing changes. A fist must be seen twice in a row, so one bad frame cannot cut a note. */
+export class Grip {
+  open = false
+  private shut = 0
+  feed(o: number): boolean {
+    if (o >= 1.42) this.open = true
+    this.shut = o <= 1.22 ? this.shut + 1 : 0
+    if (this.shut >= 2) this.open = false
+    return this.open
+  }
+  reset() {
+    this.open = false
+    this.shut = 0
+  }
+}
+
+/** Sliding: the pitch between two notes. It lingers near each note, so it is easy to be in tune and still possible to glide. */
+export function slidePitch(y: number, notes: readonly number[]): number {
+  const p = Math.min(notes.length - 1, Math.max(0, ((BOTTOM - y) / (BOTTOM - TOP)) * notes.length - 0.5))
+  const i = Math.min(notes.length - 2, Math.floor(p))
+  const u = Math.min(1, Math.max(0, (p - i - 0.2) / 0.6))
+  return notes[i] + (notes[i + 1] - notes[i]) * u * u * (3 - 2 * u)
 }
 
 export const PADS: readonly { id: InstrumentId; label: string; midi: number }[] = [
@@ -94,6 +124,9 @@ export const TUNES = [
   { id: 'ode', label: 'Ode to Joy', by: 'Beethoven, 1824', steps: [2, 2, 3, 4, 4, 3, 2, 1, 0, 0, 1, 2, 2, 1, 1, 2, 2, 3, 4, 4, 3, 2, 1, 0, 0, 1, 2, 1, 0, 0] },
   { id: 'star', label: 'Twinkle, twinkle', by: 'French song, 18th century', steps: [0, 0, 4, 4, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0, 4, 4, 3, 3, 2, 2, 1, 4, 4, 3, 3, 2, 2, 1, 0, 0, 4, 4, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0] },
   { id: 'jacques', label: 'Frère Jacques', by: 'French round, 18th century', steps: [0, 1, 2, 0, 0, 1, 2, 0, 2, 3, 4, 2, 3, 4] },
+  { id: 'bells', label: 'Jingle Bells', by: 'James Pierpont, 1857', steps: [2, 2, 2, 2, 2, 2, 2, 4, 0, 1, 2, 3, 3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 2, 1, 4, 2, 2, 2, 2, 2, 2, 2, 4, 0, 1, 2, 3, 3, 3, 3, 3, 2, 2, 2, 4, 4, 3, 1, 0] },
+  { id: 'clair', label: 'Au clair de la lune', by: 'French song, 18th century', steps: [0, 0, 0, 1, 2, 1, 0, 2, 1, 1, 0, 0, 0, 0, 1, 2, 1, 0, 2, 1, 1, 0] },
+  { id: 'largo', label: 'New World Symphony, Largo', by: 'Dvořák, 1893', steps: [2, 4, 4, 2, 1, 0, 1, 2, 4, 2, 1, 2, 4, 4, 2, 1, 0, 1, 2, 1, 0, 0] },
 ] as const
 export type TuneId = (typeof TUNES)[number]['id']
 
@@ -125,5 +158,37 @@ export class TuneGuide {
     if (this.next !== lane) return 'step'
     this.since = tMs
     return 'again'
+  }
+}
+
+/** Echo: the orchestra plays a phrase, you play it back, and it grows by one note each time. */
+export function growPhrase(steps: readonly number[], random: () => number, lanes = LANES): number[] {
+  const last = steps[steps.length - 1]
+  if (last === undefined) return [Math.floor(random() * lanes)]
+  const near: number[] = []
+  for (let i = Math.max(0, last - 3); i <= Math.min(lanes - 1, last + 3); i++) if (i !== last) near.push(i)
+  return [...steps, near[Math.floor(random() * near.length)]]
+}
+
+/** Judges an answer. A note is an answer only once it is held; staying on the note just played, or passing over others, is no mistake. */
+export class EchoJudge {
+  at = 0
+  private lane: number | null = null
+  private since = 0
+  private spent: number | null = null
+  constructor(readonly steps: readonly number[], private holdMs = 260, private wrongMs = 520) {}
+  feed(tMs: number, lane: number | null): 'step' | 'done' | 'wrong' | null {
+    if (lane !== this.lane) {
+      this.lane = lane
+      this.since = tMs
+      this.spent = null
+    }
+    if (lane === null || lane === this.spent || this.at >= this.steps.length) return null
+    const right = lane === this.steps[this.at]
+    if (tMs - this.since < (right ? this.holdMs : this.wrongMs)) return null
+    if (!right) return 'wrong'
+    this.at++
+    this.spent = lane
+    return this.at >= this.steps.length ? 'done' : 'step'
   }
 }
