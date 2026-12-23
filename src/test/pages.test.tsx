@@ -1,3 +1,4 @@
+import { allControls } from '@/components/studio/MoreControls'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '@/app/App'
@@ -67,6 +68,7 @@ describe('Library', () => {
 })
 
 describe('Studio', () => {
+  beforeEach(() => allControls.set(true)) // every panel is on the page
   it('does not request the camera or start audio on load', async () => {
     const { getUserMedia } = installStudioEnv()
     await renderAt('/studio')

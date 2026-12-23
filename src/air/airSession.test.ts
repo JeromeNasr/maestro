@@ -5,6 +5,7 @@ import { HandPipeline } from '@/vision/handPipeline'
 import { laneBand } from './airField'
 import { AirSession, bestEcho } from './airSession'
 import { BEAT, LOOP_SEC } from './loop'
+import { reviveLayers, savedLoop } from './savedLoop'
 
 function rig() {
   const log: string[] = []
@@ -23,7 +24,54 @@ function hands(air: AirSession, right: (t: number) => { x: number; y: number }, 
   for (let t = 0; t < sec; t += 1 / 20) air.frame(pipe.process(demo.detect(t * 1000), t * 1000, 'demo'))
 }
 
+beforeEach(() => savedLoop.set([]))
+
 describe('AirSession', () => {
+  it('keeps the loop for next time, silent until asked, and hides it during the echo game', async () => {
+    const layer = { key: 3, name: 'Tuba', notes: [{ id: 'tuba' as const, midi: 40, at: 0, seconds: 1, level: 0.4, hit: false }] }
+    savedLoop.set([layer])
+    const { air, log, notes, player } = rig()
+    expect(air.store.get()).toMatchObject({ layers: [layer], looping: false })
+    await air.enable()
+    air.pass()
+    expect(log).not.toContain('load tuba')
+    expect(notes).toHaveLength(0)
+    await air.loop(true)
+    expect(log).toContain('load tuba')
+    expect(notes.map((n) => n.id)).toEqual(['tuba'])
+    air.startEcho()
+    await Promise.resolve()
+    player.now += LOOP_SEC + 1
+    air.pass()
+    expect(notes).toHaveLength(1)
+    expect(air.store.get().layers).toHaveLength(1)
+    air.setScale('five')
+    await air.loop(false)
+    const was = air.store.get().layers
+    air.clearLoop()
+    expect(savedLoop.get()).toEqual([])
+    air.bringBack(was)
+    expect(savedLoop.get()).toEqual([layer])
+    air.close()
+  })
+  it('a damaged save is ignored, note by note', () => {
+    expect(reviveLayers('x')).toEqual([])
+    expect(reviveLayers([null, { name: 'A', notes: [{ id: 'kazoo' }, { id: 'tuba', midi: 40, at: 0, seconds: 1, level: 9, hit: false }] }])).toEqual([])
+    expect(reviveLayers([{ name: 'A', notes: [{ id: 'tuba', midi: 40, at: 0, seconds: 1, level: 0.5, hit: false }, 7] }])[0].notes).toHaveLength(1)
+  })
+  it('traces positions and notes, never landmarks', async () => {
+    const { air } = rig()
+    expect(air.trace.toFile({})).toBeNull()
+    await air.enable()
+    hands(air, () => ({ x: 0.6, y: 0.5 }), 40)
+    const f = air.trace.toFile({})!
+    expect(f.seconds).toBeGreaterThan(29)
+    expect(f.seconds).toBeLessThanOrEqual(30)
+    expect(f.frames.at(-1)!.r).toHaveLength(4)
+    expect(f.frames.at(-1)!.lane).not.toBeNull()
+    expect(JSON.stringify(f)).not.toContain('landmarks')
+    air.close()
+  })
   it('is silent until enabled, then an open hand climbs the ladder', async () => {
     const { air, log } = rig()
     hands(air, () => ({ x: 0.6, y: 0.5 }), 0.5)

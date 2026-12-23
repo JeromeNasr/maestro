@@ -4,7 +4,7 @@ import { useStore } from '@/lib/store'
 import { FAMILY_COLOR } from '@/lib/theme'
 import { SECTIONS } from '@/orchestra/sections'
 import { LevelMeter } from './LevelMeter'
-import { useAudio, useGesture, useMix } from './useConductingSession'
+import { useFingerMixer, useAudio, useGesture, useMix } from './useConductingSession'
 
 /** Orchestra section controls. Every control changes the real audio graph; the meters read the real output. */
 export function MixerPanel({ session }: { session: ConductingSession }) {
@@ -49,14 +49,7 @@ export function MixerPanel({ session }: { session: ConductingSession }) {
 
 function FingerMixer({ session }: { session: ConductingSession }) {
   const cfg = useStore(gestureSettings)
-  const text = useGesture(session, (g) => {
-    const h = g.mixer
-    const label = (id: string) => SECTIONS.find((s) => s.id === id)!.label
-    if (h.section) return `In your hand: ${label(h.section)}, ${Math.round(h.volume * 100)}%${h.volume < 0.03 ? ' (off)' : ''}`
-    if (h.candidate) return `Hold… ${label(h.candidate)} ${Math.round(h.progress * 10) * 10}%`
-    if (h.fingers === null || !g.leftPresent) return ''
-    return h.fingers === 0 ? 'A fist' : `${h.fingers} finger${h.fingers === 1 ? '' : 's'} shown${h.fingers > 4 ? '' : ', hold still'}`
-  })
+  const text = useFingerMixer(session)
   return (
     <div className="mt-4 border-t hairline pt-3" data-testid="finger-mixer">
       <label className="flex items-center justify-between gap-3 text-sm font-medium">

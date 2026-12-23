@@ -13,7 +13,7 @@ const STATUS_TEXT = {
   error: '',
 } as const
 
-export function TransportPanel({ session }: { session: ConductingSession }) {
+export function TransportPanel({ session, all = true }: { session: ConductingSession; all?: boolean }) {
   const expressive = useStore(expressionMode)
   const a = useAudio(session, (x) => ({ transport: x.transport, status: x.status, error: x.error, backend: x.backend, late: x.lateNotes, atReference: x.targetBpm === (x.loaded?.referenceBpm ?? null) }))
   const samples = useAudio(session, (x) => x.samples)
@@ -35,9 +35,9 @@ export function TransportPanel({ session }: { session: ConductingSession }) {
           <button className="btn btn-gold min-w-[7rem]" disabled={!canStart} onClick={() => void session.start()}>{transport === 'finished' ? 'Play again' : 'Start'}</button>
         )}
         <button className="btn btn-ghost" disabled={idle} onClick={() => session.stop()}>Stop</button>
-        {status !== 'ready' && <button className="btn btn-ghost" disabled={status === 'initializing'} title="Lets a hand cue start the music later" onClick={() => void session.enableAudio()}>Enable audio</button>}
+        {all && status !== 'ready' && <button className="btn btn-ghost" disabled={status === 'initializing'} title="Lets a hand cue start the music later" onClick={() => void session.enableAudio()}>Enable audio</button>}
         {st.encoreSec !== null && <button className="btn btn-ghost" disabled={!canStart} title="The orchestra repeats your last performance, with every change of speed and loudness you gave" onClick={() => void session.playEncore()}>Encore: hear yourself conduct</button>}
-        <button className="btn btn-ghost ml-auto" disabled={transport === 'stopped' && a.atReference && st.follow} onClick={() => session.reset()} title="Stop, and return tempo, mix and conducting state to their defaults">Reset</button>
+        {all && <button className="btn btn-ghost ml-auto" disabled={transport === 'stopped' && a.atReference && st.follow} onClick={() => session.reset()} title="Stop, and return tempo, mix and conducting state to their defaults">Reset</button>}
       </div>
       <Position session={session} />
 
@@ -57,12 +57,13 @@ export function TransportPanel({ session }: { session: ConductingSession }) {
       {st.load === 'loading' && <p role="status" className="mt-3 text-sm text-ivory-dim">Loading the score…</p>}
       {st.load === 'error' && <p role="alert" className="mt-3 text-sm text-gold-soft">{st.loadError}</p>}
 
-      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 text-sm text-ivory-dim">
-        <label className="flex items-center gap-2" title="Phrases swell and ease, bars lean on beat 1, and each phrase broadens slightly at its end. Takes effect at the next start.">
+      {/* the sound source stays in the short view when it is not the recorded orchestra: nobody should have to look for that */}
+      <div className={all || a.backend?.fallbackReason ? 'mt-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 text-sm text-ivory-dim' : 'sr-only'}>
+        {all && <label className="flex items-center gap-2" title="Phrases swell and ease, bars lean on beat 1, and each phrase broadens slightly at its end. Takes effect at the next start.">
           <input type="checkbox" checked={expressive === 'natural'} onChange={(e) => session.setExpression(e.target.checked ? 'natural' : 'off')} />
           Expressive playback
-        </label>
-        <Audience session={session} />
+        </label>}
+        <Audience session={session} controls={all} />
         <p>
           <span data-testid="audio-status" className={status === 'error' ? 'text-gold-soft' : ''}>{status === 'ready' ? `Audio running${facts ? `, ${facts}` : ''}` : status === 'error' ? 'Audio problem' : STATUS_TEXT[status]}</span>
           {status === 'ready' && a.backend && (

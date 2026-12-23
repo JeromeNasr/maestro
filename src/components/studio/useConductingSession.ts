@@ -5,6 +5,7 @@ import type { MixerState } from '@/audio/mixer'
 import { ConductingSession, type StudioSnapshot } from '@/conducting/conductingSession'
 import type { GestureSnapshot } from '@/gesture/types'
 import { useSelect } from '@/lib/store'
+import { SECTIONS } from '@/orchestra/sections'
 import { createMediaPipeDetector } from '@/vision/mediapipeDetector'
 import type { VisionSnapshot } from '@/vision/visionSession'
 
@@ -27,3 +28,15 @@ export const useAudio = <S,>(s: ConductingSession, pick: (x: AudioSnapshot) => S
 export const useGesture = <S,>(s: ConductingSession, pick: (x: GestureSnapshot) => S): S => useSelect(s.gesture.store, pick)
 export const useVision = <S,>(s: ConductingSession, pick: (x: VisionSnapshot) => S): S => useSelect(s.vision.store, pick)
 export const useMix = <S,>(s: ConductingSession, pick: (x: MixerState) => S): S => useSelect(s.mixer.store, pick)
+
+/** What the left hand's fingers are doing to the mix, in words ('' = nothing). */
+export function useFingerMixer(session: ConductingSession): string {
+  return useGesture(session, (g) => {
+    const h = g.mixer
+    const label = (id: string) => SECTIONS.find((s) => s.id === id)!.label
+    if (h.section) return `In your hand: ${label(h.section)}, ${Math.round(h.volume * 100)}%${h.volume < 0.03 ? ' (off)' : ''}`
+    if (h.candidate) return `Hold… ${label(h.candidate)} ${Math.round(h.progress * 10) * 10}%`
+    if (h.fingers === null || !g.leftPresent) return ''
+    return h.fingers === 0 ? 'A fist' : `${h.fingers} finger${h.fingers === 1 ? '' : 's'} shown${h.fingers > 4 ? '' : ', hold still'}`
+  })
+}

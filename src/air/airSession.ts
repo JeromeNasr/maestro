@@ -5,6 +5,8 @@ import type { HandFrame, TrackedHand } from '@/vision/types'
 import { AIR_VOICES, EchoJudge, Grip, growPhrase, ladder, laneAt, levelAt, openness, PADS, padAt, slidePitch, Striker, TuneGuide, TUNES, type AirVoice, type ScaleId, type TuneId } from './airField'
 import { BEAT, CHORD_NOTES, due, LayerRecorder, LOOP_BEATS, LOOP_SEC, MAX_LAYERS, type Layer } from './loop'
 import { sound } from './loopFile'
+import { AirTrace } from './airTrace'
+import { savedLoop } from './savedLoop'
 
 /** 0 = the main hand, 1 = the other one (it plays only when a second instrument is chosen). */
 export type Hand = 0 | 1
@@ -27,6 +29,8 @@ export interface AirSnapshot {
   tune: { id: TuneId; at: number; next: number | null; done: boolean } | null
   echo: { phase: 'listen' | 'repeat' | 'lost'; length: number; at: number; best: number } | null
   layers: readonly Layer[]
+  /** The layers are repeating now (a loop brought back from last time waits to be asked). */
+  looping: boolean
   /** Recording a layer: counting in, or on. */
   rec: 'count' | 'on' | null
   /** Beat of the loop, 0–15, while it runs. In a count-in: beats still to wait, 4–1. */
@@ -43,7 +47,7 @@ const ECHO_NOTE_MS = 520
 export class AirSession {
   readonly store = createStore<AirSnapshot>({
     mode: 'melody', voice: AIR_VOICES[0], second: null, scale: 'five', slide: false, chords: false, sound: 'off', lane: null, lane2: null, hit: null, tune: null, echo: null,
-    layers: [], rec: null, beat: null, snap: true,
+    layers: savedLoop.get(), looping: false, rec: null, beat: null, snap: true,
   })
   private player: InstrumentPreview | null = null
   private held: [{ note: HeldNote; midi: number } | null, { note: HeldNote; midi: number } | null] = [null, null]
@@ -58,7 +62,8 @@ export class AirSession {
   private origin = 0
   private planned = 0
   private recorder: LayerRecorder | null = null
-  private layerNo = 0
+  private layerNo = Math.max(0, ...savedLoop.get().map((l) => l.key))
+  readonly trace = new AirTrace()
   private loads = 0
   /** How long ago the picture being acted on was taken (seconds); 0 for mouse and keys. Recording puts notes back by this much. */
   private late = 0
@@ -75,6 +80,7 @@ export class AirSession {
     const p = (this.player ??= this.makePlayer())
     const s = this.store.get()
     const need = new Set<InstrumentId>(s.mode === 'drums' ? PADS.map((x) => x.id) : s.second ? [s.voice.id, s.second.id] : [s.voice.id])
+    if (s.looping) s.layers.forEach((l) => l.notes.forEach((n) => need.add(n.id)))
     if (s.chords) CHORD_NOTES.forEach((n) => need.add(n.id))
     this.patch({ sound: 'loading' })
     try {
@@ -224,6 +230,7 @@ export class AirSession {
       this.hand(0, f.right ?? f.left, f.timestampMs, aspect)
     }
     this.late = 0
+    this.trace.add(f, aspect, this.store.get())
   }
   private hand(hand: Hand, h: TrackedHand | null, tMs: number, aspect: number) {
     const grip = this.grips[hand]
@@ -246,7 +253,7 @@ export class AirSession {
     this.guide = null
     this.dropRecording()
     this.phrase = []
-    this.patch({ mode: 'melody', scale: 'five', tune: null, chords: false, layers: [], echo: { phase: 'listen', length: 0, at: 0, best: bestEcho.get() } })
+    this.patch({ mode: 'melody', scale: 'five', tune: null, chords: false, echo: { phase: 'listen', length: 0, at: 0, best: bestEcho.get() } })
     this.rest()
     this.runClock()
     void this.enable().then((ok) => {
@@ -314,6 +321,7 @@ export class AirSession {
     if (this.store.get().sound !== 'ready' && !(await this.enable())) return
     const p = this.player
     if (!p || this.store.get().rec) return
+    if (this.store.get().layers.length && !this.store.get().looping && !(await this.loop(true))) return
     if (!this.clock) this.beginClock(p.now + 4 * BEAT + 0.1)
     let start = this.origin
     while (start < p.now + 2 * BEAT) start += LOOP_SEC
@@ -326,21 +334,49 @@ export class AirSession {
     if (this.store.get().rec) this.patch({ rec: null })
     this.runClock()
   }
+  private setLayers(layers: readonly Layer[], looping = this.store.get().looping) {
+    this.patch({ layers, looping: looping && layers.length > 0 })
+    savedLoop.set(layers)
+  }
+  /** Let the layers sound, or rest. */
+  async loop(on: boolean): Promise<boolean> {
+    if (!on) {
+      this.dropRecording()
+      this.cut()
+    }
+    this.patch({ looping: on && this.store.get().layers.length > 0 })
+    if (on && !(await this.enable())) {
+      this.patch({ looping: false })
+      return false
+    }
+    this.runClock()
+    return true
+  }
   removeLayer(key: number) {
     this.cut()
-    this.patch({ layers: this.store.get().layers.filter((l) => l.key !== key) })
+    this.setLayers(this.store.get().layers.filter((l) => l.key !== key))
     this.runClock()
+  }
+  /** Put back what "Start over" took away. */
+  bringBack(layers: readonly Layer[]) {
+    if (!this.store.get().layers.length) this.setLayers(layers, false)
   }
   clearLoop() {
     this.dropRecording()
     this.cut()
-    this.patch({ layers: [] })
+    this.setLayers([])
     this.runClock()
   }
   /** Everything that repeats, for saving as a file. */
   loopNotes() {
     const s = this.store.get()
     return [...s.layers.flatMap((l) => l.notes), ...(s.chords ? CHORD_NOTES : [])]
+  }
+
+  /** What is sounding of it now: nothing of the loop during the echo game. */
+  private repeating() {
+    const s = this.store.get()
+    return [...(s.looping && !s.echo ? s.layers.flatMap((l) => l.notes) : []), ...(s.chords ? CHORD_NOTES : [])]
   }
 
   /** Stop what has already been handed to the audio clock, and plan it again from now. */
@@ -356,7 +392,7 @@ export class AirSession {
   }
   private runClock() {
     const s = this.store.get()
-    const want = s.chords || s.layers.length > 0 || this.recorder !== null
+    const want = s.chords || (s.looping && !s.echo) || this.recorder !== null
     if (!want) {
       if (this.clock) clearInterval(this.clock)
       this.clock = null
@@ -374,7 +410,7 @@ export class AirSession {
     if (this.planned < now) this.planned = now // a sleeping tab must not come back to a pile of notes
     const to = now + AHEAD
     if (to > this.planned) {
-      for (const { note, when } of due(this.loopNotes(), this.origin, this.planned, to)) sound(p, note, when)
+      for (const { note, when } of due(this.repeating(), this.origin, this.planned, to)) sound(p, note, when)
       if (this.recorder) {
         const from = this.recorder.start - 4 * BEAT
         for (let b = Math.max(0, Math.ceil((this.planned - from) / BEAT - 1e-6)); from + b * BEAT < Math.min(to, this.recorder.start + LOOP_SEC) - 1e-9; b++) p.tick(from + b * BEAT, b % 4 === 0)
@@ -392,7 +428,7 @@ export class AirSession {
         const name = s.mode === 'drums' ? 'Drums' : s.second ? `${s.voice.label} and ${s.second.label.toLowerCase()}` : s.voice.label
         // its first notes are due already: the pass above could not know them
         for (const { note, when } of due(notes, this.origin, r.start + LOOP_SEC, this.planned)) sound(p, note, Math.max(now, when))
-        this.patch({ layers: [...s.layers, { key: ++this.layerNo, name, notes }] })
+        this.setLayers([...s.layers, { key: ++this.layerNo, name, notes }], true)
       }
     } else if (r && now >= r.start - LayerRecorder.EARLY) rec = 'on'
     const wait = r && now < r.start ? Math.ceil((r.start - now) / BEAT) : 0
@@ -424,6 +460,6 @@ export class AirSession {
     this.clock = null
     this.player?.close()
     this.player = null
-    this.patch({ sound: 'off', lane: null, lane2: null, hit: null, rec: null, beat: null })
+    this.patch({ sound: 'off', lane: null, lane2: null, hit: null, rec: null, beat: null, looping: false })
   }
 }

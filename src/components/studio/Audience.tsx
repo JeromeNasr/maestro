@@ -17,7 +17,7 @@ const TUNING: { id: InstrumentId; midi: number; at: number; seconds: number }[] 
 const TUNING_MS = 6600
 
 /** The room: an orchestra that can tune, and people who clap when a piece has been played to its end. Starting, or Esc, hushes both. */
-export function Audience({ session }: { session: ConductingSession }) {
+export function Audience({ session, controls = true }: { session: ConductingSession; /** Without them people still clap. */ controls?: boolean }) {
   const on = useStore(applauseOn)
   const transport = useAudio(session, (a) => a.transport)
   const busy = useAudio(session, (a) => a.samples.state === 'loading' || a.status === 'initializing')
@@ -87,6 +87,7 @@ export function Audience({ session }: { session: ConductingSession }) {
       setTuning('failed')
     }
   }
+  if (!controls) return null
   const idle = transport === 'stopped' || transport === 'finished'
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2">

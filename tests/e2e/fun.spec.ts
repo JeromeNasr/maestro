@@ -73,6 +73,11 @@ test('loop: record a layer, hear it repeat, save it as a sound file that is not 
   expect(peak).toBeGreaterThan(1500)
   expect(peak).toBeLessThan(32767)
   expect(wav.length).toBeGreaterThan(44_100 * 4 * 20)
+  // kept for next time, silent until asked
+  await page.reload()
+  await expect(page.getByTestId('air-field')).toHaveAttribute('data-layers', '1')
+  await loop.getByRole('button', { name: 'Play the loop' }).click()
+  await expect(loop.getByRole('button', { name: 'Stop the loop' })).toBeEnabled({ timeout: 30_000 })
   await loop.getByRole('button', { name: 'Remove Violins' }).click()
   await expect(loop.getByRole('button', { name: 'Record a layer' })).toBeEnabled()
 })

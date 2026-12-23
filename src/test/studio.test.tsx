@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from '@/app/App'
+import { allControls } from '@/components/studio/MoreControls'
 import { calibrationStore } from '@/vision/calibration'
 import { DEFAULT_GESTURE_CONFIG } from '@/config/gestureConfig'
 import { gestureSettings } from '@/config/settings'
-import { selectedCompositionId } from '@/library/selection'
+import { arrivalTwist, selectedCompositionId } from '@/library/selection'
 import { SECTIONS } from '@/orchestra/sections'
 import { namedError } from './fakeMedia'
 import { instances } from './fakeToneBackend'
@@ -18,6 +19,7 @@ vi.mock('@/vision/mediapipeDetector', async () => await import('./fakeMediapipe'
 let env: ReturnType<typeof installStudioEnv>
 beforeEach(() => {
   env = installStudioEnv()
+  allControls.set(true)
   instances.length = 0
   detectors.length = 0
 })
@@ -31,6 +33,30 @@ async function renderStudio() {
 const cameraPanel = () => screen.getByRole('region', { name: /camera & hand tracking/i })
 const enableCamera = () => userEvent.click(screen.getByRole('button', { name: 'Enable camera' }))
 const backend = () => instances.at(-1)!
+
+describe('Studio — few controls', () => {
+  it('opens with the stage, camera and Start; one button shows the rest and is remembered', async () => {
+    allControls.set(false)
+    await renderStudio()
+    expect(screen.getByRole('button', { name: 'Enable camera' })).toBeInTheDocument()
+    for (const gone of [/^mute brass/i, /reset/i, /enable audio/i, /practice goal/i, /^baton$/i]) expect(screen.queryByRole('button', { name: gone })).toBeNull()
+    expect(screen.queryByLabelText('Twist')).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Right now' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }))
+    expect(await screen.findByRole('region', { name: 'Right now' })).toHaveTextContent('Music tempo')
+    await userEvent.click(screen.getByRole('button', { name: 'More controls' }))
+    expect(screen.getByRole('button', { name: /^mute brass/i })).toBeInTheDocument()
+    expect(localStorage.getItem('maestro.controls.v1')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument() // the music went on
+  })
+  it('takes a twist chosen on the home page, once, and shows where to undo it', async () => {
+    allControls.set(false)
+    arrivalTwist.set('upside-down')
+    await renderStudio()
+    expect(screen.getByLabelText('Twist')).toHaveValue('upside-down')
+    expect(arrivalTwist.get()).toBe('none')
+  })
+})
 
 describe('Studio — camera panel', () => {
   it('starts with the camera off, explains privacy, and requests nothing', async () => {

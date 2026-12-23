@@ -16,7 +16,7 @@ function surprise(session: ConductingSession) {
   void session.selectComposition(c.id)
 }
 
-export function StudioHeader({ session }: { session: ConductingSession }) {
+export function StudioHeader({ session, all }: { session: ConductingSession; all: boolean }) {
   const s = useStudio(session, (x) => ({ c: x.composition, ts: x.timeSignature, twist: x.twist }))
   const locked = useAudio(session, (a) => a.transport === 'playing' || a.transport === 'paused')
   const c = s.c
@@ -43,13 +43,13 @@ export function StudioHeader({ session }: { session: ConductingSession }) {
             {AVAILABLE.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        {(all || s.twist !== 'none') && <label className="flex flex-col gap-1">
           Twist
           <select value={s.twist} disabled={locked || !c} title={locked ? 'Stop the piece to change the twist' : 'Play a joke on the score'} onChange={(e) => session.setTwist(e.target.value as TwistId)} className="field px-2 py-2 disabled:opacity-60">
             {TWISTS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
-        </label>
-        <label className="flex flex-col gap-1">
+        </label>}
+        {all && <label className="flex flex-col gap-1">
           Conduct in
           <select
             value={s.ts} disabled={locked || !c || c.conductingOptions.length < 2}
@@ -59,7 +59,7 @@ export function StudioHeader({ session }: { session: ConductingSession }) {
           >
             {(c?.conductingOptions ?? [s.ts]).map((ts) => <option key={ts} value={ts}>{ts}{c && ts !== c.timeSignature ? ' (in two)' : ''}</option>)}
           </select>
-        </label>
+        </label>}
       </div>
     </div>
   )

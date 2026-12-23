@@ -5,6 +5,7 @@ import { AIR_VOICES, ladder, laneAt, laneBand, LANES, PADS, padAt, TUNES, type T
 import { instrumentInfo, type InstrumentId } from '@/audio/instruments'
 import { Celebrate } from '@/components/fx/Celebrate'
 import { noteName } from '@/lib/notes'
+import { saveTrace } from '@/lib/saveFile'
 import { isLite } from '@/lib/perf'
 import { useSelect, useStore } from '@/lib/store'
 import { FAMILY_COLOR, FAMILY_REST } from '@/lib/theme'
@@ -143,12 +144,28 @@ export function Air() {
               )}
             </>
           )}
+          {camOn && <SaveTrace air={air} />}
           <p role="status" className="text-sm text-gold">{s.sound === 'loading' ? 'Fetching the instrument…' : s.sound === 'error' ? 'The recordings could not be loaded. Check your connection and try again.' : ''}</p>
         </div>
       </div>
       {!s.echo && !s.tune && <LoopPanel air={air} />}
       {s.tune?.done && <Bravo />}
     </section>
+  )
+}
+
+function SaveTrace({ air }: { air: AirSession }) {
+  const [said, setSaid] = useState('')
+  const save = () => {
+    const { mode, voice, second, scale, slide } = air.store.get()
+    const file = air.trace.toFile({ mode, voice: voice.id, second: second?.id ?? null, scale, slide })
+    if (file) saveTrace(file, 'maestro-air-trace')
+    setSaid(file ? `Saved the last ${file.seconds} seconds.` : 'Nothing to save yet.')
+  }
+  return (
+    <p className="text-sm text-ivory-dim">
+      Did it play something you didn’t mean? <button type="button" className="textlink" onClick={save}>Save a trace</button> of the last 30 seconds: hand positions and notes, never video. <span role="status" className="text-gold-soft">{said}</span>
+    </p>
   )
 }
 

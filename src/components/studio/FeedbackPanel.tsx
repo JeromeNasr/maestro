@@ -1,3 +1,4 @@
+import { saveTrace } from '@/lib/saveFile'
 import { useEffect, useState } from 'react'
 import type { ConductingSession } from '@/conducting/conductingSession'
 import { beatsPerBar } from '@/gesture/directions'
@@ -61,12 +62,7 @@ function SaveTrace({ session }: { session: ConductingSession }) {
   const save = () => {
     const file = session.traceFile()
     if (!file) return setMsg('Nothing to save yet: start the camera or the virtual conductor first.')
-    const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `maestro-trace-${file.savedAt.slice(0, 19).replace(/[:T]/g, '-')}.json`
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    saveTrace(file, 'maestro-trace')
     setMsg(`Saved the last ${file.seconds} s. It contains palm positions only: no video or images.`)
   }
   return (

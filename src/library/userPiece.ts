@@ -1,6 +1,7 @@
 import { nominalDurationSec, type Score } from '@/audio/score'
 import type { TimeSignature } from '@/config/gestureConfig'
 import { createStore } from '@/lib/store'
+import type { LoopNote } from '@/air/loop'
 import type { Composition } from './types'
 
 /**
@@ -45,18 +46,52 @@ export async function addUserPiece(file: Pick<File, 'name' | 'size' | 'arrayBuff
   if (score.notes.length > MAX_NOTES) throw new UserPieceError(`That piece has ${score.notes.length.toLocaleString()} notes; MAESTRO handles up to ${MAX_NOTES.toLocaleString()}.`)
   const m = score.meters[0] ?? { numerator: 4, denominator: 4 }
   const ts = conductingFor(m.numerator, m.denominator)
-  const id = `${USER_PREFIX}${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`
-  bytes.set(id, data)
   const c: Composition = {
-    id, title: titleOf(file.name), composer: 'Your file', period: 'Contemporary', durationSec: Math.round(nominalDurationSec(score)),
+    id: register(data), title: titleOf(file.name), composer: 'Your file', period: 'Contemporary', durationSec: Math.round(nominalDurationSec(score)),
     timeSignature: ts, difficulty: 'Intermediate',
     description: `Loaded from your device (${score.notes.length.toLocaleString()} notes, ${score.tracks.length} track${score.tracks.length === 1 ? '' : 's'}, about ${Math.round(score.referenceBpm)} BPM). It stays in this tab and is never uploaded.`,
-    status: 'available', conductingOptions: [ts], midiUrl: `user:${id}`,
+    status: 'available', conductingOptions: [ts], midiUrl: 'user:file',
     midiLicense: { license: 'Your own file', source: 'Loaded from your device; not stored and not uploaded.', notes: 'Make sure you may use the file you load. MAESTRO does not check its licence.' },
     art: { hue: 'ivory', motif: 'staff' },
   }
-  userCompositions.set((list) => [c, ...list].slice(0, 8))
+  return list(c)
+}
+
+function register(data: ArrayBuffer): string {
+  const id = `${USER_PREFIX}${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`
+  bytes.set(id, data)
+  return id
+}
+function list(c: Composition): Composition {
+  userCompositions.set((now) => [c, ...now].slice(0, 8))
   return c
+}
+
+/** A melody played on the Air page, arranged for the whole orchestra and written as a MIDI file like any other piece. */
+export async function addMelody(tune: readonly LoopNote[], drums: readonly LoopNote[] = []): Promise<Composition> {
+  const [{ Midi }, { orchestrate }] = await Promise.all([import('@tonejs/midi'), import('@/air/orchestrate')])
+  const a = orchestrate(tune, drums)
+  if (!a) throw new UserPieceError('Play a melody of at least three notes first.')
+  const midi = new Midi()
+  midi.header.setTempo(a.bpm)
+  midi.header.timeSignatures.push({ ticks: 0, timeSignature: [4, 4] })
+  const ppq = midi.header.ppq
+  a.parts.forEach((p, i) => {
+    const t = midi.addTrack()
+    t.name = p.name
+    t.channel = p.program === null ? 9 : i % 15 < 9 ? i % 15 : (i % 15) + 1
+    if (p.program !== null) t.instrument.number = p.program
+    for (const n of p.notes) t.addNote({ midi: n.midi, ticks: Math.round(n.beat * ppq), durationTicks: Math.round(n.beats * ppq), velocity: n.velocity })
+  })
+  const out = midi.toArray()
+  return list({
+    id: register(out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer), title: 'My melody', composer: 'You, arranged for orchestra by MAESTRO', period: 'Contemporary',
+    durationSec: Math.round((a.beats * 60) / a.bpm), timeSignature: '4/4', difficulty: 'Beginner',
+    description: 'The melody you played in the air. A flute has it first, then violins, cellos, an oboe over minor chords, the horns, and at last everybody.',
+    status: 'available', conductingOptions: ['4/4'], midiUrl: 'user:melody',
+    midiLicense: { license: 'Your own melody', source: 'Played on the Air page and arranged in your browser; not uploaded.' },
+    art: { hue: 'gold', motif: 'waves' },
+  })
 }
 
 export function removeUserPiece(id: string) {

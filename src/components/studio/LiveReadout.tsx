@@ -1,7 +1,7 @@
 import type { ConductingSession } from '@/conducting/conductingSession'
 import { StatusTag } from '@/components/ui/StatusTag'
 import type { ConductingState } from '@/gesture/types'
-import { useAudio, useGesture, useStudio, useVision } from './useConductingSession'
+import { useAudio, useFingerMixer, useGesture, useStudio, useVision } from './useConductingSession'
 
 const STATE_TEXT: Record<ConductingState, string> = {
   'no-hand': 'No right hand',
@@ -46,6 +46,24 @@ export function LiveReadout({ session }: { session: ConductingSession }) {
           </div>
         ))}
       </dl>
+    </section>
+  )
+}
+
+/** The short view: what the hands and the orchestra are doing, and only once there is something to say. */
+export function ShortReadout({ session }: { session: ConductingSession }) {
+  const g = useGesture(session, (x) => ({ hands: x.rightPresent || x.leftPresent, bpm: x.bpm === null ? null : Math.round(x.bpm), mark: x.dynamics.mark, known: x.dynamics.source !== 'default', state: x.state }))
+  const a = useAudio(session, (x) => ({ bpm: x.currentBpm === null ? null : Math.round(x.currentBpm), on: x.transport !== 'stopped' }))
+  const running = useVision(session, (v) => v.status === 'running')
+  const fingers = useFingerMixer(session)
+  if (!running && !a.on) return null
+  const rows: [string, string | number][] = [['Your tempo', g.bpm ?? '—'], ['Music tempo', a.on ? (a.bpm ?? '—') : '—'], ['Loudness', g.hands || g.known ? g.mark : '—']]
+  return (
+    <section className="panel flex flex-wrap items-center justify-between gap-x-10 gap-y-3 p-4" aria-label="Right now">
+      <dl className="flex flex-wrap gap-x-10 gap-y-3">
+        {rows.map(([k, v]) => <div key={k}><dt className="text-sm text-ivory-dim">{k}</dt><dd className="figure mt-1 min-w-[2ch] text-3xl">{v}</dd></div>)}
+      </dl>
+      <p className="text-right font-medium text-gold-soft"><span data-testid="conducting-state">{running ? STATE_TEXT[g.state] : 'Playing at the written speed'}</span>{fingers && <span className="block text-sm">{fingers}</span>}</p>
     </section>
   )
 }

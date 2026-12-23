@@ -1,5 +1,6 @@
 import { Link } from '@/lib/router'
 import { HeroStage } from '@/components/stage/HeroStage'
+import { PlayList } from '@/components/home/PlayList'
 import { CompositionArt } from '@/components/ui/CompositionArt'
 import { Crescendo } from '@/components/ui/Crescendo'
 import { COMPOSITIONS, formatDuration } from '@/library/compositions'
@@ -36,6 +37,8 @@ export function Landing() {
           </div>
         </div>
       </section>
+
+      <PlayList />
 
       <section className="bg-ink-900">
         <div className="mx-auto max-w-[90rem] px-4 py-20 sm:px-8">

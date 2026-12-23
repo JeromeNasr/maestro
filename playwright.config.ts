@@ -17,7 +17,9 @@ export default defineConfig({
   webServer: { command: 'npm run build && npx vite preview --port 4173 --strictPort', port: 4173, reuseExistingServer: true, timeout: 180_000 },
   // service workers are blocked by default so network assertions (blocked samples, no external requests) see every request;
   // tests/e2e/offline.spec.ts turns them on.
-  use: { baseURL: 'http://localhost:4173', permissions: ['camera'], trace: 'off', serviceWorkers: 'block' },
+  use: { baseURL: 'http://localhost:4173', permissions: ['camera'], trace: 'off', serviceWorkers: 'block',
+    // the Studio opens with few controls; the specs work with all of them (play-more.spec.ts starts as a newcomer does)
+    storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'maestro.controls.v1', value: 'true' }] }] } },
   projects: [
     { name: 'fake-camera', testIgnore: /hands\.spec\.ts/, use: { launchOptions: { args: [...fake, '--no-sandbox'] } } },
     ...(handVideo

@@ -60,6 +60,7 @@ const useRouter = () => {
   return r
 }
 export const useLocation = () => useRouter().location
+export const useNavigate = () => useRouter().navigate
 
 /** Put this inside the page area: once the new page is on screen it scrolls to the hash, the remembered place, or the top. */
 export function ScrollManager() {
