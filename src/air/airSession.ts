@@ -138,7 +138,9 @@ export class AirSession {
   }
   setTune(id: TuneId) {
     this.endEcho()
+    this.dropRecording()
     this.cut()
+    this.patch({ looping: false }) // its panel, with the stop button, is not on the page now
     this.guide = new TuneGuide(TUNES.find((x) => x.id === id)!.steps)
     this.patch({ scale: 'eight', chords: false, tune: { id, at: 0, next: this.guide.next, done: false } })
     void this.refresh()
@@ -252,6 +254,7 @@ export class AirSession {
     this.cut()
     this.guide = null
     this.dropRecording()
+    this.patch({ looping: false })
     this.phrase = []
     this.patch({ mode: 'melody', scale: 'five', tune: null, chords: false, echo: { phase: 'listen', length: 0, at: 0, best: bestEcho.get() } })
     this.rest()

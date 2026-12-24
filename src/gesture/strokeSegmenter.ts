@@ -48,12 +48,16 @@ interface Active {
   maxMs: number
   /** First moment the heading began to diverge from `dir` (start of a corner); reset if it swings back. */
   onset: { pos: V2; ms: number } | null
+  /** The slowest moment since then: where a curved stroke really arrives. */
+  slow: { pos: V2; ms: number; speed: number } | null
   /** Progress along the heading at each sample, so the ictus time can be interpolated between frames. */
   trace: { t: number; p: number }[]
 }
 
 const MIN_DIR_DISTANCE = 0.3 // hand sizes of travel after which the stroke's reference direction is fixed
 const MIN_CORNER_DISTANCE = 0.4
+/** A turn taken slower than this part of the stroke's top speed has a point of arrival; a faster one is a flowing corner. */
+const ARRIVAL_RATIO = 0.55
 
 export class StrokeSegmenter {
   private s: Active | null = null
@@ -108,15 +112,18 @@ export class StrokeSegmenter {
     if (st.locked && speed >= 0.6 * this.p.startSpeed) {
       const ang = angleBetweenDeg(sample.vel, st.dir)
       if (ang > this.p.turnAngleDeg * 0.5) st.onset ??= { pos: sample.pos, ms: sample.tMs }
-      else if (ang < this.p.turnAngleDeg * 0.3) st.onset = null
+      else if (ang < this.p.turnAngleDeg * 0.3) st.onset = st.slow = null
     }
+    if (st.onset && (!st.slow || speed < st.slow.speed)) st.slow = { pos: sample.pos, ms: sample.tMs, speed }
     // Corner: still moving quickly but heading somewhere clearly different → the previous stroke ended at its extreme point.
     if (speed >= 0.6 * this.p.startSpeed && dist >= MIN_CORNER_DISTANCE && angleBetweenDeg(sample.vel, st.dir) > this.p.turnAngleDeg) {
       // The ictus of a corner is where the turn BEGAN (progress along the old heading stops being meaningful once the
       // new heading is nearly perpendicular, as in the 3/4 pattern).
       if (st.onset) {
-        st.maxPos = st.onset.pos
-        st.maxMs = st.onset.ms
+        // …unless the hand slowed down in it: a slow, curved stroke starts to bend long before it arrives, and the beat is the arrival.
+        const at = st.slow && st.slow.speed < ARRIVAL_RATIO * st.peak ? st.slow : st.onset
+        st.maxPos = at.pos
+        st.maxMs = at.ms
       }
       const done = this.finish(sample.tMs, 'corner', !st.onset)
       this.begin(done.ictusPos, done.candidate.ictusMs, unit(sample.vel), speed)
@@ -142,7 +149,7 @@ export class StrokeSegmenter {
   }
 
   private begin(pos: V2, tMs: number, dir: V2, speed: number) {
-    this.s = { locked: false, startPos: pos, startMs: tMs, dir, peak: speed, maxProj: 0, maxPos: pos, maxMs: tMs, onset: null, trace: [] }
+    this.s = { locked: false, startPos: pos, startMs: tMs, dir, peak: speed, maxProj: 0, maxPos: pos, maxMs: tMs, onset: null, slow: null, trace: [] }
   }
 
   /**

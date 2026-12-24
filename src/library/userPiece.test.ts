@@ -42,6 +42,8 @@ describe('user MIDI pieces', () => {
     const ids: string[] = []
     for (let i = 0; i < 10; i++) ids.push((await addUserPiece(midiFile(`p${i}.mid`))).id)
     expect(userCompositions.get()).toHaveLength(8)
+    expect(userPieceBytes(ids[0])).toBeUndefined()
+    expect(userPieceBytes(ids[9])).toBeDefined()
     removeUserPiece(ids[9])
     expect(getComposition(ids[9])).toBeUndefined()
     expect(userPieceBytes(ids[9])).toBeUndefined()

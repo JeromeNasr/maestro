@@ -64,6 +64,8 @@ function register(data: ArrayBuffer): string {
 }
 function list(c: Composition): Composition {
   userCompositions.set((now) => [c, ...now].slice(0, 8))
+  const kept = new Set(userCompositions.get().map((x) => x.id))
+  for (const id of bytes.keys()) if (!kept.has(id)) bytes.delete(id)
   return c
 }
 

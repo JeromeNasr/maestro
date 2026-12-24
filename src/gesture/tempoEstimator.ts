@@ -42,7 +42,16 @@ export class TempoEstimator {
   /** Ictus times of the current chain against their beat index (missed beats count), for the regression estimate. */
   private points: { idx: number; t: number }[] = []
 
-  constructor(private cfg: TempoConfig) {}
+  constructor(private cfg: TempoConfig, private beatsPerBar = 4) {}
+
+  /**
+   * Beats of the pattern in use. A hand does not reach every beat of the pattern equally early (the strokes differ in length and
+   * direction), so the intervals inside a bar are uneven in the same way in every bar. From a beat to the SAME beat one bar later that
+   * unevenness cancels.
+   */
+  setBeatsPerBar(n: number) {
+    this.beatsPerBar = n
+  }
 
   setConfig(cfg: TempoConfig) {
     this.cfg = cfg
@@ -93,9 +102,16 @@ export class TempoEstimator {
     this.points.push(newPoint)
     if (this.points.length > 10) this.points.shift()
 
-    if (this.intervals.length >= 3) {
+    const bar = this.barInterval()
+    if (bar !== null && this.barMoved(bar)) {
+      // Nearly every beat of the last bar was faster (or slower) than the tempo held: that is a new tempo, however uneven the beats.
+      this.points = this.points.slice(-(this.beatsPerBar + 1))
+      this.intervals = this.lastIntervals().slice(-this.cfg.medianWindow)
+      this.pendingOutliers = []
+    } else if (this.intervals.length >= 3) {
       const med = median(this.intervals)
-      if (Math.abs(interval - med) / med > this.cfg.outlierFraction) {
+      const uneven = bar !== null && this.raw !== null && Math.abs((bar * this.raw) / 60000 - 1) < 0.1 // odd on its own, but the bar as a whole is in time
+      if (!uneven && Math.abs(interval - med) / med > this.cfg.outlierFraction) {
         // One odd interval is ignored (a slip, a hesitation, a missed beat). A few in a row that AGREE are a real tempo
         // change — including a very large slowdown. (This used to discard anything over 2.2× the current beat as "a
         // pause", for ever: after a big ritardando every beat looked like a pause and the tempo never came back down.)
@@ -166,6 +182,8 @@ export class TempoEstimator {
     }
     const long = robust(this.points.slice(-8))
     if (long === null || long <= 0) return null
+    const bar = this.barInterval()
+    if (bar !== null) return this.barMoved(bar) ? bar : long
     if (this.points.length >= 6) {
       const short = robust(this.points.slice(-4))
       if (short !== null && short > 0 && Math.abs(short - long) / long > 0.07) return short
@@ -173,15 +191,41 @@ export class TempoEstimator {
     return long
   }
 
+  /** Mean interval over exactly one bar, or null while there is no unbroken bar. */
+  private barInterval(back = 0): number | null {
+    const end = this.points[this.points.length - 1 - back]
+    const start = end && this.points.find((p) => p.idx === end.idx - this.beatsPerBar)
+    return start ? (end.t - start.t) / this.beatsPerBar : null
+  }
+  /** The single intervals of the last bar. */
+  private lastIntervals(): number[] {
+    const p = this.points.slice(-(this.beatsPerBar + 1))
+    return p.slice(1).map((x, i) => (x.t - p[i].t) / (x.idx - p[i].idx))
+  }
+  /** Has the last bar left the tempo held so far? One stumble can lengthen a bar, so most of its beats must have moved the same way. */
+  private barMoved(bar: number): boolean {
+    if (this.raw === null) return false
+    const held = 60000 / this.raw
+    const way = Math.sign(bar - held)
+    if (Math.abs(bar - held) / held < 0.08) return false
+    const each = this.lastIntervals()
+    return each.filter((x) => (way * (x - held)) / held > 0.03).length >= Math.max(2, Math.ceil(each.length * 0.75))
+  }
+
   private push(interval: number) {
     this.intervals.push(interval)
     if (this.intervals.length > this.cfg.medianWindow) this.intervals.shift()
   }
 
+  /** How even the beats are, or how even the bars: a conductor whose pattern leans the same way every time is steady. */
   private stability(): number | null {
     if (this.intervals.length < 3) return null
-    const mean = this.intervals.reduce((s, x) => s + x, 0) / this.intervals.length
-    const sd = Math.sqrt(this.intervals.reduce((s, x) => s + (x - mean) ** 2, 0) / this.intervals.length)
-    return Math.max(0, Math.min(1, 1 - sd / mean / 0.25))
+    const even = (xs: number[], per: number) => {
+      const mean = xs.reduce((s, x) => s + x, 0) / xs.length
+      const sd = Math.sqrt(xs.reduce((s, x) => s + (x - mean) ** 2, 0) / xs.length)
+      return Math.max(0, Math.min(1, 1 - (sd * per) / mean / 0.25))
+    }
+    const bars = [0, 1, 2, 3].map((b) => this.barInterval(b)).filter((x) => x !== null)
+    return Math.max(even(this.intervals, 1), bars.length >= 4 ? even(bars, this.beatsPerBar) : 0)
   }
 }

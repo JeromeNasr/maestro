@@ -169,7 +169,16 @@ describe('GestureEngine — left-hand dynamics', () => {
     expect(Math.abs((r.tempos.at(-1)?.bpm ?? 0) - 90)).toBeLessThan(5) // the path's own tempo is 90 BPM: the lone hand is followed accurately
   })
 
-  it('once a right hand has been seen, a lone left hand is back to dynamics only (no accidental beats)', () => {
+  it('a hand first taken for the right one and then for the left goes on conducting, and its height is not read as loudness', () => {
+    const src = new DemoSource({ bpm: 90, timeSignature: '4/4', style: 'flowing', dropouts: false })
+    const path = (t: number) => src.palmAt('right', t) as { x: number; y: number }
+    const r = simulate({ demo: { paths: { left: path, right: path }, visible: (s, t) => (s === 'right' ? t < 3 : t >= 3), noise: 0.004 }, seconds: 24 })
+    expect(r.beats.filter((b) => b.timestampMs > 5000).length).toBeGreaterThan(19 * 1.5 * 0.8)
+    expect(Math.abs((r.tempos.at(-1)?.bpm ?? 0) - 90)).toBeLessThan(3)
+    expect(new Set(r.snapshots.slice(8 * 30).map((x) => x.dynamics.mark)).size).toBe(1)
+  })
+
+  it('once two hands have been seen together, a lone left hand is back to dynamics only (no accidental beats)', () => {
     const r = simulate({
       demo: { bpm: 90, visible: (s, t) => (s === 'right' ? t < 6 : true), leftLevel: (t) => 0.5 + 0.45 * Math.sin(t * 4) },
       seconds: 20,

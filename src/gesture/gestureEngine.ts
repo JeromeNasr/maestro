@@ -11,6 +11,12 @@ import { StrokeSegmenter, type StrokeCandidate } from './strokeSegmenter'
 import { TempoEstimator } from './tempoEstimator'
 import type { BeatEvent, ConductingEvent, ConductingState, CueProgress, EngineStats, GestureSnapshot, RejectReason } from './types'
 
+/** How far two neighbouring pairs of beats may differ and still be one tempo. */
+const PAIR_RATIO = 1.18
+/** Two hands in view together for this long are really two hands, not one hand detected twice. */
+const TWO_HANDS_MS = 600
+const BEATS: Record<TimeSignature, number> = { '2/4': 2, '3/4': 3, '4/4': 4 }
+
 export interface EngineDeps {
   getConfig: () => GestureConfig
   /** Calibration result, if any (vertical ranges are used for dynamics and cues). */
@@ -46,7 +52,9 @@ export class GestureEngine {
   private handSize: number | null = null
   private rightLastSeenMs: number | null = null
   /** A right hand has been seen since the last reset: after that, a lone left hand is the dynamics hand again, not a beat hand. */
-  private rightEverSeen = false
+  /** Two hands have really been seen together, so each has its own job from now on (see `loneHand`). */
+  private twoHands = false
+  private togetherMs = 0
   /** The last real (measured) sample given to the stroke segmenter, for carrying a stroke through a dropped detection. */
   private lastFed: { pos: V2; vel: V2; t: number } | null = null
   /** The beat is currently read from the baton tip rather than the palm. */
@@ -78,7 +86,7 @@ export class GestureEngine {
     const cfg = deps.getConfig()
     this.segmenter = new StrokeSegmenter(this.segParams(cfg))
     this.pattern = new PatternTracker(cfg.timeSignature, this.patternParams(cfg))
-    this.tempo = new TempoEstimator(cfg.tempo)
+    this.tempo = new TempoEstimator(cfg.tempo, BEATS[cfg.timeSignature])
     this.dynamics = new DynamicsTracker(cfg.dynamics)
   }
 
@@ -86,6 +94,7 @@ export class GestureEngine {
 
   setTimeSignature(ts: TimeSignature) {
     this.pattern.setTimeSignature(ts)
+    this.tempo.setBeatsPerBar(BEATS[ts])
   }
   /** Image width/height, so horizontal and vertical movement are compared in the same units. */
   setAspect(aspect: number) {
@@ -104,7 +113,8 @@ export class GestureEngine {
     this.mixer.reset()
     this.handSize = null
     this.rightLastSeenMs = null
-    this.rightEverSeen = false
+    this.twoHands = false
+    this.togetherMs = 0
     this.lastFed = null
     this.batonActive = false
     this.overdueBpm = null
@@ -141,7 +151,10 @@ export class GestureEngine {
     const ranges = rangesFromProfile(this.deps.getCalibration?.())
 
     // The beat hand: the right hand — or, when it is the only hand in view, that hand (see BeatConfig.loneHandConducts).
-    if (frame.right?.status === 'tracking') this.rightEverSeen = true
+    if (frame.right?.status === 'tracking' && frame.left?.status === 'tracking' && this.prevFrameMs !== null) {
+      this.togetherMs += Math.min(200, t - this.prevFrameMs)
+      if (this.togetherMs >= TWO_HANDS_MS) this.twoHands = true
+    }
     // The baton tip, when it is being tracked and the user asked for it, IS the beat hand: it travels further than the palm
     // (a lever arm), so its strokes are bigger and clearer, and it is still there when a fist round the baton confuses the
     // hand model. Switching between tip and palm changes the coordinates, so a stroke in progress is dropped at the switch.
@@ -149,7 +162,7 @@ export class GestureEngine {
     const usingTip = tip !== null
     if (usingTip !== this.batonActive) this.segmenter.abort()
     this.batonActive = usingTip
-    if (usingTip) this.rightEverSeen = true
+    if (usingTip) this.twoHands = true
     const lone = usingTip ? null : this.loneHand(frame, cfg)
     this.right(usingTip ? this.batonAsHand(frame, tip!) : (lone ?? frame.right), t, cfg, events)
     if (this.prevFrameMs !== null && t - this.prevFrameMs > 300) this.stalledSinceBeat = true
@@ -166,7 +179,7 @@ export class GestureEngine {
     events.push(...mixEvents)
     const mixerBusy = this.mixer.busy
     const before = this.dynamics.reading
-    const dyn = this.dynamics.update(mixerBusy ? null : frame.left, t, ranges.left)
+    const dyn = this.dynamics.update(mixerBusy || (lone && this.chain >= 2) ? null : frame.left, t, ranges.left)
     if (dyn.mark !== this.lastDynMark || dyn.trend !== this.lastDynTrend) {
       if (this.lastDynMark !== null || dyn.mark !== before.mark || dyn.trend !== 'steady') {
         events.push({ type: 'dynamics', timestampMs: t, level: dyn.level, mark: dyn.mark, trend: dyn.trend })
@@ -243,12 +256,12 @@ export class GestureEngine {
   }
 
   /**
-   * The hand that conducts when no right hand has ever appeared: the only visible hand (see BeatConfig.loneHandConducts).
-   * Once a right hand HAS been seen the usual roles apply, so a left hand that stays up while the right is briefly out of
-   * view keeps shaping dynamics and does not start beating by accident.
+   * The hand that conducts when it is the only one: whichever side it is taken for. The model sometimes calls a single hand "right" for a
+   * moment and "left" from then on, so having seen a right hand proves nothing; having seen two hands together does. While it beats, its
+   * height is not read as loudness.
    */
   private loneHand(frame: HandFrame, cfg: GestureConfig): TrackedHand | null {
-    if (!cfg.beat.loneHandConducts || this.rightEverSeen || frame.right?.status === 'tracking') return null
+    if (!cfg.beat.loneHandConducts || this.twoHands || frame.right || this.mixer.busy) return null
     return frame.left?.status === 'tracking' ? frame.left : null
   }
 
@@ -352,7 +365,7 @@ export class GestureEngine {
 
     this.chain++
     this.chainBeats.push({ tMs: s.ictusMs, skipped: decision.skipped })
-    if (this.chainBeats.length > 4) this.chainBeats.shift()
+    if (this.chainBeats.length > 5) this.chainBeats.shift()
     if (!usedForTempo) {
       // Keep the chain intact so the next good beat measures from this one, but don't learn from it.
       this.tempo.breakChain()
@@ -401,7 +414,10 @@ export class GestureEngine {
     return { minAmp: relaxedAmp, minPeak: minPeak * ratio }
   }
 
-  /** The last two beat intervals of the chain agree to within `maxRatio`. */
+  /**
+   * The last two beat intervals of the chain agree to within `maxRatio`; or, because real strokes alternate between long and short, the last
+   * two pairs of beats do (more strictly). Random waving seldom manages either.
+   */
   private regular(maxRatio: number): boolean {
     const c = this.chainBeats
     if (c.length < 3) return true
@@ -409,7 +425,11 @@ export class GestureEngine {
     const a = iv(c.length - 2)
     const bb = iv(c.length - 1)
     const r = Math.max(a, bb) / Math.max(1, Math.min(a, bb))
-    return r <= maxRatio
+    if (r <= maxRatio) return true
+    if (this.chain < 6 || c.length < 5 || r > 1.9) return false
+    const now = a + bb
+    const before = iv(c.length - 3) + iv(c.length - 4)
+    return Math.max(now, before) / Math.min(now, before) <= PAIR_RATIO
   }
 
   private breakChain() {

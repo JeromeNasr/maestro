@@ -46,6 +46,10 @@ describe('AirSession', () => {
     expect(notes).toHaveLength(1)
     expect(air.store.get().layers).toHaveLength(1)
     air.setScale('five')
+    await air.loop(true)
+    air.setTune('ode')
+    expect(air.store.get()).toMatchObject({ looping: false, layers: [layer] })
+    air.setScale('five')
     await air.loop(false)
     const was = air.store.get().layers
     air.clearLoop()
