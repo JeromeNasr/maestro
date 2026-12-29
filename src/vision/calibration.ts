@@ -63,6 +63,9 @@ function majority(labels: ReportedLabel[]): { label: ReportedLabel; agreement: n
   return { label, agreement: Math.max(left, labels.length - left) / labels.length }
 }
 
+/** After this many times the normal length, the range step makes do with the hands it has seen. */
+const RANGE_PATIENCE = 3
+
 export class CalibrationSession {
   private _state: CalibrationState = IDLE_CALIBRATION
   private stepStart = 0
@@ -71,6 +74,8 @@ export class CalibrationSession {
   private rangeSamples: Record<Side, { x: number; y: number; size: number }[]> = { left: [], right: [] }
   /** Known after both handedness steps; lets the pipeline apply the result during the range step. */
   provisionalSwap: boolean | null = null
+  private rangeMs = 0
+  private rangeLast: number | null = null
 
   constructor(private cfg: CalibrationConfig) {}
 
@@ -114,6 +119,8 @@ export class CalibrationSession {
   private enter(step: CalibrationStep, nowMs: number) {
     this.stepStart = nowMs
     this.samples = []
+    this.rangeMs = 0
+    this.rangeLast = null
     const copy: Record<string, { title: string; instruction: string }> = {
       'handedness-right': {
         title: 'Step 1 of 3: Right hand',
@@ -178,7 +185,12 @@ export class CalibrationSession {
       const h = frame[side]
       if (h && h.status === 'tracking') this.rangeSamples[side].push({ x: h.palm.x, y: h.palm.y, size: h.handSize })
     }
-    const elapsed = nowMs - this.stepStart
+    // Only the time with BOTH hands in view counts (bringing the second one up takes a while, and a hand seen for a moment would get a
+    // range far too small). Somebody with one hand is not kept waiting for ever.
+    const both = frame.left?.status === 'tracking' && frame.right?.status === 'tracking'
+    if (both && this.rangeLast !== null) this.rangeMs += Math.min(400, nowMs - this.rangeLast)
+    this.rangeLast = nowMs
+    const elapsed = Math.max(this.rangeMs, (nowMs - this.stepStart) / RANGE_PATIENCE)
     const progress = Math.min(1, elapsed / this.cfg.rangeDurationMs)
     const seen = (['left', 'right'] as const).filter((s) => this.rangeSamples[s].length > 0)
     const hint = seen.length === 2 ? null : seen.length === 0 ? 'No hands detected.' : `Only your ${seen[0]} hand is visible — bring the other into view too.`

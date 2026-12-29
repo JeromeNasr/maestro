@@ -16,6 +16,22 @@ export function isOpenPalm(lm: readonly Landmark[]): boolean {
 
 const speedInHandSizes = (h: TrackedHand) => (h.handSize > 1e-6 ? h.kinematics.speed / h.handSize : Infinity)
 
+type Where = 'high' | 'low' | 'palm'
+/** Out of the pose for this long = left it. */
+const LEFT_MS = 250
+/** The same when a hand is not seen at all: the camera may only have lost it. */
+const HAND_GONE_MS = 900
+const LEAVE_MARGIN = 0.07
+
+/** Are the hands still where they gave the cue (however shaky)? null = cannot be told, a hand is not in view. */
+function stillThere(where: Where, f: HandFrame, cfg: CueConfig, dyn: Pick<DynamicsConfig, 'fallbackHighY' | 'fallbackLowY'>, ranges: { left: VerticalRange | null; right: VerticalRange | null }): boolean | null {
+  if (where === 'palm') return f.right ? isOpenPalm(f.right.landmarks) : null
+  if (!f.left || !f.right) return null
+  const l = handLevel(f.left.palm.y, ranges.left, dyn)
+  const r = handLevel(f.right.palm.y, ranges.right, dyn)
+  return where === 'high' ? Math.min(l, r) >= cfg.raisedLevel - LEAVE_MARGIN : Math.max(l, r) <= cfg.loweredLevel + LEAVE_MARGIN
+}
+
 interface CueResult {
   cue: { kind: CueKind; source: 'both-hands' | 'open-palm' } | null
   progress: CueProgress
@@ -28,17 +44,20 @@ interface CueResult {
  *  - CONFIDENCE: both hands must be reliably tracked (not "holding" a stale pose);
  *  - STATE: which cue a pose means depends on the transport (raised hands start a stopped piece, pause a playing
  *    one, resume a paused one; lowered hands only stop a piece that is playing or paused);
- *  - LATCH: a cue fires once and the pose must be released before it can fire again.
+ *  - LATCH: a cue fires once and the pose must be LEFT before any cue can fire again. The latch belongs to the hands, not to the
+ *    meaning: hands that raised to start and stay up a moment longer must not pause what they have just started. A wobble or a
+ *    frame without a hand is not leaving.
  * Cues are never globally suppressed while conducting, so stop/pause stay available at all times.
  */
 export class CueDetector {
   private poseKey: string | null = null
   private poseStart = 0
-  private latched = false
+  /** The cue that fired and whose hands have not left yet. */
+  private fired: { kind: CueKind; where: Where; lastThere: number } | null = null
 
+  /** Forgets a pose in progress. NOT the latch: starting the music resets the engine while the hands that started it are still up. */
   reset() {
     this.poseKey = null
-    this.latched = false
   }
 
   update(
@@ -49,23 +68,28 @@ export class CueDetector {
     ranges: { left: VerticalRange | null; right: VerticalRange | null },
   ): CueResult {
     const t = frame.timestampMs
+    if (this.fired) {
+      const f = this.fired
+      const there = stillThere(f.where, frame, cfg, dyn, ranges)
+      if (there === true) f.lastThere = t
+      if (t >= f.lastThere && t - f.lastThere <= (there === null ? HAND_GONE_MS : LEFT_MS)) return { cue: null, progress: { cue: f.kind, progress: 1 } }
+      this.fired = null
+      this.poseKey = null
+    }
     const pose = this.pose(frame, transport, cfg, dyn, ranges)
     if (!pose) {
       this.poseKey = null
-      this.latched = false
       return { cue: null, progress: { cue: null, progress: 0 } }
     }
     const key = `${pose.kind}:${pose.source}`
     if (key !== this.poseKey) {
       this.poseKey = key
       this.poseStart = t
-      this.latched = false
     }
     const holdMs = pose.kind === 'start' ? cfg.startHoldMs : pose.kind === 'stop' ? cfg.stopHoldMs : cfg.pauseHoldMs
     const progress = Math.min(1, (t - this.poseStart) / holdMs)
-    if (this.latched) return { cue: null, progress: { cue: pose.kind, progress: 1 } }
     if (progress >= 1) {
-      this.latched = true
+      this.fired = { kind: pose.kind, where: pose.source === 'open-palm' ? 'palm' : pose.kind === 'stop' ? 'low' : 'high', lastThere: t }
       return { cue: pose, progress: { cue: pose.kind, progress: 1 } }
     }
     return { cue: null, progress: { cue: pose.kind, progress } }

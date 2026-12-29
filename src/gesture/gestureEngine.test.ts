@@ -464,3 +464,24 @@ describe('GestureEngine — dropped detections mid-stroke', () => {
     expect(r.beats.filter((b) => b.timestampMs > 10500 && b.timestampMs < 13800)).toHaveLength(0)
   })
 })
+
+describe('GestureEngine — starting with both hands', () => {
+  it('hands that stay up after the start cue do not pause the music, although starting resets the engine', () => {
+    const up = (x: number) => () => ({ x, y: 0.28 })
+    const cues: string[] = []
+    let seen = 0
+    const r = simulate({
+      demo: { paths: { left: up(0.26), right: up(0.72) } }, seconds: 6, transport: 'stopped',
+      onFrame: (_t, _src, engine) => {
+        if (engine.snapshot.cue.progress === 1 && seen === 0) {
+          seen = 1
+          engine.reset() // what the session does when the music starts
+          engine.setTransport('playing')
+        }
+      },
+    })
+    for (const e of r.events) if (e.type === 'cue') cues.push(e.cue)
+    expect(cues).toEqual(['start'])
+    expect(seen).toBe(1)
+  })
+})

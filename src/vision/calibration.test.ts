@@ -22,7 +22,7 @@ function handednessSteps(c: CalibrationSession, t: { now: number }, rightLabel: 
 
 function rangeFrames(c: CalibrationSession, t: { now: number }, opts: { left?: boolean; right?: boolean; amplitude?: number } = {}) {
   const { left = true, right = true, amplitude = 0.3 } = opts
-  const end = t.now + CFG.rangeDurationMs + 100
+  const end = t.now + (left && right ? 1 : 3) * CFG.rangeDurationMs + 100 // (it waits longer for a second hand)
   let i = 0
   while (t.now < end) {
     t.now += 33
@@ -174,9 +174,23 @@ describe('CalibrationSession — range capture', () => {
     expect(c.state.step).toBe('failed')
   })
 
+  it('gives the second hand its full time, even when it comes up late', () => {
+    const { c, t } = toRange()
+    const from = t.now
+    const y = () => 0.5 + 0.25 * Math.sin((t.now - from) / 700)
+    while (c.state.step === 'range' && t.now < from + 25_000) {
+      t.now += 100
+      c.update(frame({ left: trackedHand('left', 0.25, y()), right: t.now > from + 4000 ? trackedHand('right', 0.75, y()) : null }), t.now)
+    }
+    expect(t.now - from).toBeGreaterThan(4000 + CFG.rangeDurationMs * 0.6)
+    const r = c.state.profile!.ranges.right!
+    expect(r.minY).toBeLessThan(0.29)
+    expect(r.maxY).toBeGreaterThan(0.71)
+  })
+
   it('ignores "holding" (stale) hands when sampling', () => {
     const { c, t } = toRange()
-    const end = t.now + CFG.rangeDurationMs + 100
+    const end = t.now + 3 * CFG.rangeDurationMs + 100
     while (t.now < end) {
       t.now += 33
       c.update(frame({ left: trackedHand('left', 0.2, 0.4, 'holding'), right: trackedHand('right', 0.8, 0.5, 'holding') }), t.now)
@@ -186,7 +200,7 @@ describe('CalibrationSession — range capture', () => {
 
   it('uses robust percentiles so a single outlier does not stretch the range', () => {
     const { c, t } = toRange()
-    const end = t.now + CFG.rangeDurationMs + 100
+    const end = t.now + 3 * CFG.rangeDurationMs + 100
     let i = 0
     while (t.now < end) {
       t.now += 33

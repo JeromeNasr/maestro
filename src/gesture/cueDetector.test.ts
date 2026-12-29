@@ -103,6 +103,23 @@ describe('CueDetector', () => {
     expect(holdPose(d, 'stopped', HIGH, 5500, CUES.startHoldMs + 100)).toEqual(['start'])
   })
 
+  it('hands that started the music and stay up do not pause it, not even with a wobble or a lost frame', () => {
+    const d = new CueDetector()
+    expect(holdPose(d, 'stopped', HIGH, 0, CUES.startHoldMs + 100)).toEqual(['start'])
+    let t = 1000
+    const fired: string[] = []
+    const feed = (f: HandFrame) => { const c = d.update(f, 'playing', CUES, DYN, RANGES).cue; if (c) fired.push(c.kind) }
+    for (let i = 0; i < 120; i++) {
+      const f = pose(HIGH, (t += 33))
+      if (i % 20 === 5) f.left!.kinematics = { ...f.left!.kinematics, speed: 9 }
+      feed(i % 20 === 12 ? { ...f, right: null } : f)
+    }
+    expect(fired).toEqual([])
+    for (let i = 0; i < 12; i++) feed(pose(0.5, (t += 33))) // lowered: from now on it is a new gesture
+    for (let i = 0; i < 40; i++) feed(pose(HIGH, (t += 33)))
+    expect(fired).toEqual(['pause'])
+  })
+
   it('reports hold progress for the UI', () => {
     const d = new CueDetector()
     let last = d.update(pose(HIGH, 0), 'stopped', CUES, DYN, RANGES)
