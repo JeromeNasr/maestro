@@ -5,8 +5,8 @@ import type { HandednessResolution } from './handedness'
  * Hand identity: which detection is the user's LEFT hand and which is the RIGHT.
  *
  * Why not just trust MediaPipe's label? Three real-world problems:
- *  1. The detector is given the raw (un-mirrored) frame, and MediaPipe assumes a mirrored one, so its labels are
- *     inverted unless corrected (see handedness.ts). A wrong default sends the right hand to the dynamics slot.
+ *  1. Whether its labels are inverted depends on its version and on the picture being mirrored (see handedness.ts). A wrong
+ *     assumption sends the right hand to the dynamics slot.
  *  2. The label of a single hand flickers from frame to frame (especially with a fist, a hand edge-on, poor light).
  *  3. When hands cross, labels are unreliable and position says the opposite of identity.
  *
@@ -43,7 +43,7 @@ export interface IdentityOptions {
   aspect: number
 }
 
-export const DEFAULT_IDENTITY_OPTIONS: IdentityOptions = { memoryMs: 900, relabelFrames: 10, learnFrames: 24, learnSeparation: 0.28, aspect: 4 / 3 }
+export const DEFAULT_IDENTITY_OPTIONS: IdentityOptions = { memoryMs: 900, relabelFrames: 10, learnFrames: 90, learnSeparation: 0.28, aspect: 4 / 3 }
 
 interface Track {
   side: Side
@@ -69,6 +69,9 @@ export class HandIdentityTracker {
   /** Learned correction on top of the configured swap (only used while handedness is unverified). */
   private learnedFlip = false
   private learn = { agree: 0, disagree: 0 }
+  private lastSwap: boolean | null = null
+  /** Frames in which two hands were each taken for the other. */
+  private exchanged = 0
 
   constructor(opts: Partial<IdentityOptions> = {}) {
     this.opts = { ...DEFAULT_IDENTITY_OPTIONS, ...opts }
@@ -97,6 +100,9 @@ export class HandIdentityTracker {
 
   assign<T extends IdentityCandidate>(all: readonly T[], res: HandednessResolution, nowMs: number): IdentityAssignment<T> {
     const swap = res.verified ? res.swap : res.swap !== this.learnedFlip
+    // Another mapping (calibration, a setting, the learner): what was decided with the old one is void.
+    if (this.lastSwap !== null && this.lastSwap !== swap) this.tracks = { left: null, right: null }
+    this.lastSwap = swap
     const cands = [...all].sort((a, b) => b.score - a.score).slice(0, 2)
     // Drop tracks that have been gone too long.
     for (const s of ['left', 'right'] as const) {
@@ -115,6 +121,7 @@ export class HandIdentityTracker {
       out[side] = { candidate: c, source: 'tracked' }
       used.add(ci)
     }
+    if (this.bothWrong(out)) [out.left, out.right] = [out.right, out.left]
     // 2. Unmatched candidates start new tracks.
     const fresh = cands.map((c, i) => ({ c, i })).filter((x) => !used.has(x.i))
     for (const { c } of fresh) {
@@ -140,6 +147,20 @@ export class HandIdentityTracker {
     }
     this.maybeLearn(out, res, nowMs)
     return out
+  }
+
+  /**
+   * Two hands, each taken for the other: the labels of BOTH have contradicted their tracks for a while and the positions agree with the
+   * labels. (Crossed arms do not look like this: their labels go on agreeing with the tracks.) Exchanges the tracks.
+   */
+  private bothWrong<T extends IdentityCandidate>(out: IdentityAssignment<T>): boolean {
+    const { left, right } = this.tracks
+    const wrong = !!out.left && !!out.right && !!left && !!right && left.vote > 0.3 && right.vote < -0.3 && right.palm.x < left.palm.x - 0.1
+    this.exchanged = wrong ? this.exchanged + 1 : 0
+    if (this.exchanged < this.opts.relabelFrames) return false
+    this.exchanged = 0
+    this.tracks = { left: { ...right!, side: 'left', contradict: 0 }, right: { ...left!, side: 'right', contradict: 0 } }
+    return true
   }
 
   /** Both hands new: do the two labels disagree (use them) or not (use position)? */
@@ -226,8 +247,8 @@ export class HandIdentityTracker {
   private maybeLearn<T extends IdentityCandidate>(out: IdentityAssignment<T>, res: HandednessResolution, _nowMs: number) {
     void _nowMs
     if (res.verified || !out.left || !out.right) return
-    const l = out.left.candidate
-    const r = out.right.candidate
+    // By POSITION, never by the assignment: that was made from the same labels, so it would only confirm its own mistake.
+    const [l, r] = out.left.candidate.palm.x <= out.right.candidate.palm.x ? [out.left.candidate, out.right.candidate] : [out.right.candidate, out.left.candidate]
     if (this.dist(l.palm, r.palm) < this.opts.learnSeparation) return
     if (Math.abs(l.score) < 0.7 || Math.abs(r.score) < 0.7) return
     const swap = res.swap !== this.learnedFlip

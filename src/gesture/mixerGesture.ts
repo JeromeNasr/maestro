@@ -5,7 +5,7 @@ import { readFingerPose } from './fingerPose'
 import { handLevel, type VerticalRange } from './handLevel'
 import type { MixerEvent, MixerReading } from './types'
 
-export const IDLE_MIXER: MixerReading = { section: null, candidate: null, progress: 0, volume: 0, fingers: null }
+export const IDLE_MIXER: MixerReading = { section: null, candidate: null, progress: 0, volume: 0, following: false, fingers: null }
 
 /** How far the hand must move after grabbing before the volume starts to follow it (0–1 of the hand's range). */
 const ENGAGE_DISTANCE = 0.1
@@ -120,7 +120,7 @@ export class MixerGesture {
     if (this.grabbed) {
       const target = this.edgeMap(raw, cfg)
       if (!this.engaged && Math.abs(raw - this.grabLevel) >= ENGAGE_DISTANCE) this.engaged = true
-      if (this.engaged) {
+      if (this.engaged && !fist) { // (closing the hand moves the palm; letting go must not change the volume)
         const a = 1 - Math.exp(-dt / Math.max(1, cfg.smoothingMs))
         this.vol += a * (target - this.vol)
         if (Math.abs(this.snapped() - this.lastEmitted) >= 0.015 || this.lastEmitted < 0 || (this.snapped() !== this.lastEmitted && (this.snapped() === 0 || this.snapped() === 1))) {
@@ -155,6 +155,7 @@ export class MixerGesture {
       candidate: c?.section ?? null,
       progress: c ? Math.min(1, Math.max(0, (this.lastT ?? 0) - c.since) / (this.grabbed ? this.holdMs * 0.7 : this.holdMs)) : 0,
       volume: this.snapped(),
+      following: this.grabbed !== null && this.engaged,
       fingers: poseOk ? fingers : null,
     }
   }

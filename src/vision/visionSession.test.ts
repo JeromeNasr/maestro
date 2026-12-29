@@ -385,11 +385,11 @@ describe('VisionSession — calibration integration', () => {
     expect(['swapped', 'tracked']).toContain(last.right!.labelSource)
   })
 
-  it("without calibration, MediaPipe's documented swap for un-mirrored frames is applied but flagged unverified", async () => {
+  it("without calibration, the labels are taken as reported but flagged unverified", async () => {
     const s = setup()
     await s.session.startCamera()
     s.frame(150)
-    expect(s.session.store.get().handedness).toMatchObject({ swap: true, verified: false })
+    expect(s.session.store.get().handedness).toMatchObject({ swap: false, verified: false })
   })
 
   it('cancel returns to idle; clearCalibration forgets the saved result', async () => {

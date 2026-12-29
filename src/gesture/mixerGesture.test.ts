@@ -18,6 +18,11 @@ describe('readFingerPose', () => {
     const p = readFingerPose(makeHandLandmarks(0.3, 0.5, 0.16, 'left', 4 / 3), 4 / 3, cfg)!
     expect(p.count).toBe(4)
     expect(p.thumbTucked).toBe(false)
+    // …also when the relaxed thumb hangs close to the hand, as on photographs of real hands (0.4 hand sizes, but outside the palm).
+    const lm = makeHandLandmarks(0.3, 0.5, 0.16, 'left', 4 / 3).map((q) => ({ ...q }))
+    const out = Math.sign(lm[5].x - lm[17].x)
+    lm[4] = { ...lm[5], x: lm[5].x + out * 0.02 }
+    expect(readFingerPose(lm, 4 / 3, cfg)).toMatchObject({ count: 4, thumbTucked: false })
   })
   it('works at any hand size and for either hand', () => {
     for (const size of [0.06, 0.1, 0.25]) for (const side of ['left', 'right'] as const) expect(readFingerPose(makeHandLandmarks(0.5, 0.5, size, side, 4 / 3, 2), 4 / 3, cfg)!.count).toBe(2)
@@ -58,6 +63,12 @@ describe('finger mixer (through the real vision pipeline)', () => {
   it('a hand raised to the top sets full volume', () => {
     const r = simulate({ demo: { bpm: 90, leftLevel: (t: number) => (t < 4 ? 0.3 : 0.97), leftPose: (t: number) => (t < 1 ? -1 : 2) }, seconds: 9 })
     expect(mixerEvents(r).filter((e) => e.phase === 'level').at(-1)!.volume).toBeGreaterThan(0.95)
+  })
+  it('closing the hand to let go does not change the volume, even if the palm moves', () => {
+    const ev = mixerEvents(run({ leftLevel: (t: number) => (t < 5 ? 0.55 : t < 9 ? 0.08 : 0.35) }))
+    const fistAt = 9000
+    const before = ev.filter((e) => e.phase === 'level' && e.timestampMs < fistAt).at(-1)!.volume
+    expect(ev.find((e) => e.phase === 'release')!.volume).toBeCloseTo(before, 1)
   })
   it('a fist lets go, after which the volume no longer follows the hand', () => {
     const ev = mixerEvents(run())

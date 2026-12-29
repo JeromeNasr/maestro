@@ -104,6 +104,8 @@ export interface MixerReading {
   progress: number
   /** The volume the hand is setting (0 off … 1 full) while a section is held. */
   volume: number
+  /** The volume follows the hand by now (just after grabbing it does not: the section keeps the volume it had). */
+  following: boolean
   /** Fingers currently shown (extended, thumb tucked), or null if no usable pose. */
   fingers: number | null
 }

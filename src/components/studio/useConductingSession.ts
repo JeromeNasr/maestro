@@ -34,8 +34,9 @@ export function useFingerMixer(session: ConductingSession): string {
   return useGesture(session, (g) => {
     const h = g.mixer
     const label = (id: string) => SECTIONS.find((s) => s.id === id)!.label
+    if (h.section && !h.following) return `In your hand: ${label(h.section)}. Now raise or lower it`
     if (h.section) return `In your hand: ${label(h.section)}, ${Math.round(h.volume * 100)}%${h.volume < 0.03 ? ' (off)' : ''}`
-    if (h.candidate) return `Hold… ${label(h.candidate)} ${Math.round(h.progress * 10) * 10}%`
+    if (h.candidate) return `Hold still for the ${label(h.candidate).toLowerCase()}…`
     if (h.fingers === null || !g.leftPresent) return ''
     return h.fingers === 0 ? 'A fist' : `${h.fingers} finger${h.fingers === 1 ? '' : 's'} shown${h.fingers > 4 ? '' : ', hold still'}`
   })

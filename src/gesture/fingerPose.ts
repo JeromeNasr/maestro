@@ -23,6 +23,16 @@ const FINGERS: readonly (readonly [number, number, number])[] = [
   [17, 18, 20],
 ]
 
+/** Real hands: 0.18 … 0.54 with the thumb laid across the palm, −0.16 … −0.94 for open hands. */
+const THUMB_ACROSS_MIN = 0.03
+
+/** Where the thumb's tip lies along the knuckles: 0 = at the index knuckle, 1 = at the little finger's, negative = outside the palm. */
+export function thumbAcross(lm: readonly Landmark[], aspect: number): number {
+  const kx = (lm[17].x - lm[5].x) * aspect
+  const ky = lm[17].y - lm[5].y
+  return ((lm[4].x - lm[5].x) * aspect * kx + (lm[4].y - lm[5].y) * ky) / Math.max(1e-9, kx * kx + ky * ky)
+}
+
 export function readFingerPose(lm: readonly Landmark[], aspect: number, cfg: Pick<MixerGestureConfig, 'extendedRatio' | 'thumbTuckedMax'>): FingerPose | null {
   if (lm.length < 21) return null
   const d = (a: number, b: number) => Math.hypot((lm[a].x - lm[b].x) * aspect, lm[a].y - lm[b].y)
@@ -32,5 +42,9 @@ export function readFingerPose(lm: readonly Landmark[], aspect: number, cfg: Pic
     const tipD = d(tip, 0)
     return tipD > d(pip, 0) && tipD / Math.max(1e-6, d(mcp, 0)) >= cfg.extendedRatio
   }) as FingerPose['extended']
-  return { extended, count: extended.filter(Boolean).length, thumbTucked: d(4, 9) / size <= cfg.thumbTuckedMax }
+  const count = extended.filter(Boolean).length
+  // A relaxed open hand can bring the thumb as near as 0.4 (measured on photographs), so distance alone cannot tell it from a four.
+  // What can: in the deliberate pose the thumb's tip lies OVER the palm, past the index knuckle; in the open hand it stays outside.
+  const acrossPalm = count < 3 || thumbAcross(lm, aspect) >= THUMB_ACROSS_MIN
+  return { extended, count, thumbTucked: d(4, 9) / size <= cfg.thumbTuckedMax && acrossPalm }
 }

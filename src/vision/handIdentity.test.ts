@@ -128,11 +128,36 @@ describe('HandIdentityTracker — crossing, loss and edges', () => {
 describe('HandIdentityTracker — wrong or unknown label mapping', () => {
   it('learns online that the mapping is inverted when two separated hands keep disagreeing with their positions', () => {
     const t = new HandIdentityTracker()
-    // This camera does NOT invert (labels equal the user's side) but the documented default swaps: every label looks wrong.
-    for (let i = 0; i < 40; i++) t.assign([mk('Left', 0.25), mk('Right', 0.75)], DOC, i * 33)
+    // The labels equal the user's side but the assumed mapping swaps: every label looks wrong.
+    for (let i = 0; i < 110; i++) t.assign([mk('Left', 0.25), mk('Right', 0.75)], DOC, i * 33)
     expect(t.learnedSwap).toBe(true)
-    const a = t.assign([mk('Right', 0.75)], DOC, 41 * 33)
+    const a = t.assign([mk('Right', 0.75)], DOC, 111 * 33)
     expect(a.right).not.toBeNull() // a lone right hand is now read correctly
+  })
+  it('two hands that began on the wrong sides are put right, and crossed arms are left alone', () => {
+    const RAW: HandednessResolution = { swap: false, verified: false, origin: 'unverified-default' }
+    const t = new HandIdentityTracker()
+    // The left hand alone, crossing the picture with a wrong label, is taken for the right one…
+    for (let i = 0; i < 3; i++) t.assign([mk('Right', 0.75 - i * 0.2)], RAW, i * 100)
+    let a = t.assign([mk('Left', 0.2), mk('Right', 0.75)], RAW, 300)
+    for (let i = 4; i < 40; i++) a = t.assign([mk('Left', 0.2), mk('Right', 0.75)], RAW, i * 100)
+    expect(a.left!.candidate.palm.x).toBe(0.2)
+    expect(a.right!.candidate.palm.x).toBe(0.75)
+    // …and arms crossed for three seconds keep their hands.
+    for (let i = 0; i < 40; i++) {
+      const u = Math.min(1, i / 10)
+      a = t.assign([mk('Left', 0.2 + 0.5 * u, 0.4), mk('Right', 0.75 - 0.5 * u, 0.6)], RAW, 4000 + i * 100)
+    }
+    expect(a.left!.candidate.label).toBe('Left')
+    expect(a.right!.candidate.label).toBe('Right')
+    expect(t.learnedSwap).toBe(false)
+  })
+  it('a change of mapping takes effect on hands already in view', () => {
+    const t = new HandIdentityTracker()
+    const REPORTED: HandednessResolution = { swap: false, verified: true, origin: 'calibration' }
+    for (let i = 0; i < 5; i++) t.assign([mk('Left', 0.52, 0.3), mk('Right', 0.48, 0.7)], VERIFIED_SWAP, i * 33)
+    const a = t.assign([mk('Left', 0.48, 0.3), mk('Right', 0.52, 0.7)], REPORTED, 200)
+    expect(a.left!.candidate.label).toBe('Left')
   })
   it('does not learn anything from a correct mapping, or when the mapping is verified', () => {
     const t = new HandIdentityTracker()
