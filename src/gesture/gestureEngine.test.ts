@@ -315,7 +315,7 @@ describe('GestureEngine — configuration, sensitivity and time signature', () =
       const r = simulate({ demo: { paths: { right: small }, noise: 0.003 }, seconds: 60 })
       leaks += r.tempos.length
     }
-    // Measured: 2–4 tempo events in 6 × 60 s of small random waving with the adaptation (0 without it); large random waving gives
+    // Measured: 28 tempo events in 60 × 60 s of small random waving with the adaptation (0 without it); large random waving gives
     // ~19–20 either way. Beats can still appear, tempo (what changes the music) almost never.
     expect(leaks).toBeLessThanOrEqual(5)
   })

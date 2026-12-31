@@ -7,7 +7,8 @@ import { angleBetweenDeg, dot, norm, sub, unit } from './directions'
  *  - a stroke starts when speed rises above `startSpeed`;
  *  - it ends at a CORNER (direction changes by more than `turnAngleDeg` while still moving — continuous patterns) or
  *    when speed falls below `endRatio` × the stroke's peak speed (a stop/bounce);
- *  - the ictus is the point of greatest progress along the stroke direction, not the moment of detection.
+ *  - the ictus is the point of greatest progress along the stroke direction, not the moment of detection; its time is found between the
+ *    pictures (see `arrivalMs`).
  * Units: distances in hand sizes, speeds in hand sizes per second, times in ms.
  */
 export interface SegmenterSample {
@@ -50,20 +51,28 @@ interface Active {
   onset: { pos: V2; ms: number } | null
   /** The slowest moment since then: where a curved stroke really arrives. */
   slow: { pos: V2; ms: number; speed: number } | null
-  /** Progress along the heading at each sample, so the ictus time can be interpolated between frames. */
-  trace: { t: number; p: number }[]
+  /** Where the hand was in each picture, so that the moment of arrival can be found between pictures. */
+  trace: { t: number; pos: V2 }[]
 }
 
 const MIN_DIR_DISTANCE = 0.3 // hand sizes of travel after which the stroke's reference direction is fixed
 const MIN_CORNER_DISTANCE = 0.4
 /** A turn taken slower than this part of the stroke's top speed has a point of arrival; a faster one is a flowing corner. */
 const ARRIVAL_RATIO = 0.55
+/** Two pictures further apart than this do not belong to one movement (ms). */
+const NEAR_MS = 250
+/**
+ * From three quarters of the way to the end takes this part of the time from one quarter to three quarters: 0.94 for a hand that comes to rest,
+ * 0.64 for one that rebounds. What is the same in every stroke cancels in the beats.
+ */
+const LAST_QUARTER = 0.75
 
 export class StrokeSegmenter {
   private s: Active | null = null
   /** After a stroke ends, speed must dip below the start threshold before another can begin (ignores the deceleration tail). */
   private armed = true
   private valley = Infinity
+  private before: SegmenterSample | null = null
 
   constructor(private p: SegmenterParams) {}
 
@@ -78,9 +87,12 @@ export class StrokeSegmenter {
   abort() {
     this.s = null
     this.armed = true
+    this.before = null
   }
 
   update(sample: SegmenterSample): StrokeCandidate | null {
+    const before = this.before && sample.tMs - this.before.tMs <= NEAR_MS ? this.before : null
+    this.before = sample
     const speed = norm(sample.vel)
     if (!this.s) {
       if (!this.armed) {
@@ -88,10 +100,12 @@ export class StrokeSegmenter {
         this.valley = Math.min(this.valley, speed)
         if (speed < this.p.startSpeed || speed > this.valley * 1.3 + 0.2) this.armed = true
       }
-      if (this.armed && speed >= this.p.startSpeed) this.begin(sample.pos, sample.tMs, unit(sample.vel), speed)
-      return null
+      if (!this.armed || speed < this.p.startSpeed) return null
+      // The way up to this picture belongs to the stroke: with 7 pictures a second it can be a third of it.
+      const from = before ?? sample
+      this.begin(from.pos, from.tMs, unit(sample.vel), speed)
     }
-    const st = this.s
+    const st = this.s!
     st.peak = Math.max(st.peak, speed)
     const disp = sub(sample.pos, st.startPos)
     const dist = norm(disp)
@@ -102,7 +116,7 @@ export class StrokeSegmenter {
       st.locked = true
     }
     const proj = dot(disp, st.dir)
-    if (st.trace.length < 400) st.trace.push({ t: sample.tMs, p: proj })
+    if (st.trace.length < 400) st.trace.push({ t: sample.tMs, pos: sample.pos })
     if (proj > st.maxProj) {
       st.maxProj = proj
       st.maxPos = sample.pos
@@ -118,15 +132,15 @@ export class StrokeSegmenter {
     // Corner: still moving quickly but heading somewhere clearly different → the previous stroke ended at its extreme point.
     if (speed >= 0.6 * this.p.startSpeed && dist >= MIN_CORNER_DISTANCE && angleBetweenDeg(sample.vel, st.dir) > this.p.turnAngleDeg) {
       // The ictus of a corner is where the turn BEGAN (progress along the old heading stops being meaningful once the
-      // new heading is nearly perpendicular, as in the 3/4 pattern).
-      if (st.onset) {
+      // new heading is nearly perpendicular, as in the 3/4 pattern). A hand that turns straight back has been further before.
+      if (st.onset && st.maxMs >= st.onset.ms) {
         // …unless the hand slowed down in it: a slow, curved stroke starts to bend long before it arrives, and the beat is the arrival.
         const at = st.slow && st.slow.speed < ARRIVAL_RATIO * st.peak ? st.slow : st.onset
         st.maxPos = at.pos
         st.maxMs = at.ms
       }
-      const done = this.finish(sample.tMs, 'corner', !st.onset)
-      this.begin(done.ictusPos, done.candidate.ictusMs, unit(sample.vel), speed)
+      const done = this.finish(sample.tMs, 'corner')
+      this.begin(done.ictusPos, done.candidate.ictusMs, unit(sample.vel), speed, sample)
       return done.candidate
     }
     // Stop / bounce: speed has collapsed relative to this stroke's peak.
@@ -148,29 +162,43 @@ export class StrokeSegmenter {
     return null
   }
 
-  private begin(pos: V2, tMs: number, dir: V2, speed: number) {
-    this.s = { locked: false, startPos: pos, startMs: tMs, dir, peak: speed, maxProj: 0, maxPos: pos, maxMs: tMs, onset: null, slow: null, trace: [] }
+  private begin(pos: V2, tMs: number, dir: V2, speed: number, seen?: SegmenterSample) {
+    const trace = seen ? [{ t: seen.tMs, pos: seen.pos }] : []
+    this.s = { locked: false, startPos: pos, startMs: tMs, dir, peak: speed, maxProj: 0, maxPos: pos, maxMs: tMs, onset: null, slow: null, trace }
   }
 
   /**
-   * The ictus is only known to the frame it falls on (a 33–90 ms grid), which would quantise every beat interval. The three
-   * samples around the peak of progress give a parabola whose vertex is the ictus to a fraction of a frame.
+   * The moment of arrival, to a fraction of a picture. The pictures alone put every beat on a grid of 33–150 ms, which made a steady hand look
+   * unsteady on a slow computer. A hand is timed best where it is fastest: from the moments it had a quarter and three quarters of
+   * its way behind it follows when it got there. That only decides WHEN between the pictures before and after the arrival it was, so
+   * an odd stroke cannot send the beat anywhere else.
    */
-  private refineMs(st: Active): number {
-    const i = st.trace.findIndex((x) => x.t === st.maxMs)
-    if (i <= 0 || i >= st.trace.length - 1) return st.maxMs
-    const a = st.trace[i - 1]
-    const b = st.trace[i]
-    const c = st.trace[i + 1]
-    const denom = a.p - 2 * b.p + c.p
-    if (denom >= -1e-9) return st.maxMs // not a clear peak
-    const delta = Math.max(-0.5, Math.min(0.5, (0.5 * (a.p - c.p)) / denom))
-    return b.t + delta * (delta >= 0 ? c.t - b.t : b.t - a.t)
+  private arrivalMs(st: Active): number {
+    const i = st.trace.findIndex((x) => x.t >= st.maxMs)
+    const way = sub(st.maxPos, st.startPos)
+    const len2 = dot(way, way)
+    if (i < 0 || len2 < 1e-9) return st.maxMs
+    const passed = (part: number): number | null => {
+      let a = { t: st.startMs, p: 0 }
+      for (const s of st.trace) {
+        if (s.t <= a.t) continue
+        const b = { t: s.t, p: dot(sub(s.pos, st.startPos), way) / len2 }
+        if (b.p >= part) return a.t + ((part - a.p) / (b.p - a.p)) * (b.t - a.t)
+        a = b
+      }
+      return null
+    }
+    const quarter = passed(0.25)
+    const threeQuarters = passed(0.75)
+    if (quarter === null || threeQuarters === null) return st.maxMs
+    const from = i > 0 ? st.trace[i - 1].t : st.startMs
+    const to = (st.trace[i + 1] ?? st.trace[i]).t
+    return Math.max(from, Math.min(to, threeQuarters + LAST_QUARTER * (threeQuarters - quarter)))
   }
 
-  private finish(detectedMs: number, endedBy: StrokeCandidate['endedBy'], refine = true) {
+  private finish(detectedMs: number, endedBy: StrokeCandidate['endedBy']) {
     const st = this.s!
-    if (refine) st.maxMs = this.refineMs(st)
+    st.maxMs = this.arrivalMs(st)
     this.s = null
     const d = sub(st.maxPos, st.startPos)
     return {

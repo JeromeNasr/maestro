@@ -1,4 +1,4 @@
-import type { CalibrationConfig } from '@/config/gestureConfig'
+import { DEFAULT_GESTURE_CONFIG, type CalibrationConfig } from '@/config/gestureConfig'
 import { createPersistentStore } from '@/lib/store'
 import type { HandFrame, ReportedLabel, Side } from './types'
 
@@ -209,8 +209,9 @@ export class CalibrationSession {
       const xs = s.map((p) => p.x).sort((a, b) => a - b)
       const ys = s.map((p) => p.y).sort((a, b) => a - b)
       const range: HandRange = { minX: percentile(xs, 0.05), maxX: percentile(xs, 0.95), minY: percentile(ys, 0.05), maxY: percentile(ys, 0.95), handSize: median(s.map((p) => p.size)), samples: s.length }
-      if (range.maxX - range.minX < this.cfg.minRangeSpan && range.maxY - range.minY < this.cfg.minRangeSpan) {
-        warnings.push(`${side} hand barely moved, so its range was not accepted. Move it more widely.`)
+      // Height is what the range is for (loudness, cues): a sideways wave would make a hand's breadth the way from silent to full.
+      if (range.maxY - range.minY < this.cfg.minRangeSpan) {
+        warnings.push(`${side} hand hardly moved up and down, so its range was not accepted. Raise and lower it more widely.`)
         continue
       }
       ranges[side] = range
@@ -234,8 +235,24 @@ export class CalibrationSession {
   }
 }
 
-/** Persisted calibration result (null = never calibrated / cleared). */
-export const calibrationStore = createPersistentStore<CalibrationProfile | null>('maestro.calibration.v1', null, (raw) => {
+/**
+ * A calibration from an earlier visit. The left/right check is kept as it is. A range is kept only if it is one: tall enough, and not of a hand
+ * that was seen much less than the other (earlier versions counted the time from the first hand on, so a hand raised late got a fraction of its range).
+ */
+export function reviveCalibration(raw: unknown): CalibrationProfile | null {
   const p = raw as Partial<CalibrationProfile> | null
-  return p && p.version === 1 && typeof p.handedness?.swap === 'boolean' ? (p as CalibrationProfile) : null
-})
+  if (!p || p.version !== 1 || typeof p.handedness?.swap !== 'boolean') return null
+  const read = (r: HandRange | null | undefined): HandRange | null =>
+    r && [r.minX, r.maxX, r.minY, r.maxY, r.handSize, r.samples].every(Number.isFinite) && r.maxY - r.minY >= DEFAULT_GESTURE_CONFIG.calibration.minRangeSpan ? r : null
+  const left = read(p.ranges?.left)
+  const right = read(p.ranges?.right)
+  const glimpsed = (r: HandRange | null, other: HandRange | null | undefined) => r !== null && (other?.samples ?? 0) > 2 * r.samples
+  return {
+    ...(p as CalibrationProfile),
+    ranges: { left: glimpsed(left, p.ranges?.right) ? null : left, right: glimpsed(right, p.ranges?.left) ? null : right },
+    warnings: Array.isArray(p.warnings) ? p.warnings : [],
+  }
+}
+
+/** Persisted calibration result (null = never calibrated / cleared). */
+export const calibrationStore = createPersistentStore<CalibrationProfile | null>('maestro.calibration.v1', null, reviveCalibration)

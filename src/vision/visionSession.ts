@@ -58,6 +58,8 @@ export const IDLE_SNAPSHOT: VisionSnapshot = {
 }
 const DEMO_SIZE = { width: 640, height: 480 }
 const UI_INTERVAL_MS = 100
+/** A picture announced longer ago than this is no news (ms). */
+const ANNOUNCED_MS = 500
 /** If the GPU delegate averages slower than this per frame (software GL, weak iGPU), switch once to the CPU delegate. */
 export const SLOW_GPU_MS = 80
 const SLOW_GPU_MIN_SAMPLES = 15
@@ -93,8 +95,8 @@ export class VisionSession {
   private rafId: number | null = null
   private lastVideoTime = -1
   private lastTs = 0
-  /** True capture time of the newest camera frame (from requestVideoFrameCallback), when the browser provides it. */
-  private captureMs: number | null = null
+  /** The newest camera picture the browser has announced: when it was taken, and whether it has been looked at. */
+  private picture: { announced: number; taken: number; seen: boolean } | null = null
   private lastStamp = -Infinity
   private rvfc: { el: HTMLVideoElement; id: number } | null = null
   private lastProcessed = 0
@@ -144,12 +146,14 @@ export class VisionSession {
   /**
    * Frames are stamped with the moment the camera captured them, not the moment our 60 Hz loop happened to notice them:
    * the loop adds up to 16 ms of random delay per frame, which shows up as jitter in every beat interval. Chrome reports
-   * `captureTime` for camera streams; where it is missing the loop's own clock is used, as before.
+   * `captureTime` for camera streams; elsewhere it is the moment the picture was put on the screen.
+   * The announcement is also the only way to tell pictures apart: the `currentTime` of a camera runs on between them, so a fast computer
+   * used to look at every picture two to five times (60–144 Hz), and the hand seemed to stop and jump.
    */
   private startFrameClock(el: HTMLVideoElement | null) {
     if (!el || typeof el.requestVideoFrameCallback !== 'function') return
-    const cb = (_t: number, meta: VideoFrameCallbackMetadata) => {
-      this.captureMs = typeof meta.captureTime === 'number' ? meta.captureTime : null
+    const cb = (shown: number, meta: VideoFrameCallbackMetadata) => {
+      this.picture = { announced: this.now(), taken: meta.captureTime ?? shown, seen: false }
       // A new camera frame exists NOW: start detecting it immediately instead of waiting for the next 60 Hz tick (saves up to
       // 16 ms of latency per frame and the polling). The loop's own tick stays as the fallback and skips frames already taken.
       const s = this.store.get()
@@ -161,7 +165,7 @@ export class VisionSession {
   private stopFrameClock() {
     if (this.rvfc && typeof this.rvfc.el.cancelVideoFrameCallback === 'function') this.rvfc.el.cancelVideoFrameCallback(this.rvfc.id)
     this.rvfc = null
-    this.captureMs = null
+    this.picture = null
   }
 
   /** Subscribe to every processed frame (used by the canvas overlay). `null` = cleared (stopped). */
@@ -346,14 +350,18 @@ export class VisionSession {
       const v = this.video
       const d = this.detector
       // One frame in flight at a time: while the worker is busy, further ticks are dropped (the UI never waits for it).
-      if (this.inflight || !v || !d || v.readyState < 2 || v.currentTime === this.lastVideoTime) return
+      if (this.inflight || !v || !d || v.readyState < 2) return
+      // (without announcements, or when they stop coming, the video's own clock has to do)
+      const pic = this.picture && now - this.picture.announced < ANNOUNCED_MS ? this.picture : null
+      if (pic ? pic.seen : v.currentTime === this.lastVideoTime) return
       this.lastVideoTime = v.currentTime
+      if (pic) pic.seen = true
+      // Time stamp for the gesture logic: when the picture was taken, if that is plausible, otherwise "now".
+      const stamp = pic && pic.taken <= now && now - pic.taken < ANNOUNCED_MS ? pic.taken : now
+      if (pic && stamp <= this.lastStamp) return // older than something already seen
+      this.lastStamp = Math.max(stamp, this.lastStamp + 0.001)
       const ts = Math.max(now, this.lastTs + 1) // MediaPipe requires strictly increasing timestamps
       this.lastTs = ts
-      // Time stamp for the gesture logic: the real capture time if it is recent and plausible, otherwise "now".
-      const cap = this.captureMs
-      const stamp = cap !== null && cap <= now && now - cap < 200 && cap > this.lastStamp ? cap : Math.max(now, this.lastStamp + 0.001)
-      this.lastStamp = stamp
       // The baton tip is read from the SAME camera frame the hands are detected in, at capture time.
       const batonTip = this.baton.process(v, stamp)
       const fail = () => {
@@ -377,6 +385,8 @@ export class VisionSession {
             // velocities are not distorted by inference latency.
             if (gen !== this.gen || this.detector !== d || this.store.get().status !== 'running') return
             this.finishFrame(r, stamp, this.now() - now, 'camera', batonTip)
+            // A slow model: the camera has gone on meanwhile, so take its newest picture now rather than at the next redraw.
+            if (this.picture && !this.picture.seen && this.store.get().status === 'running') this.runFrame()
           },
           () => {
             this.inflight = false

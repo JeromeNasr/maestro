@@ -1,6 +1,6 @@
 import { DEFAULT_GESTURE_CONFIG } from '@/config/gestureConfig'
 import { frame, trackedHand } from '@/test/fixtures'
-import { CalibrationSession } from './calibration'
+import { CalibrationSession, reviveCalibration, type CalibrationProfile, type HandRange } from './calibration'
 import type { ReportedLabel } from './types'
 
 const CFG = DEFAULT_GESTURE_CONFIG.calibration
@@ -165,7 +165,21 @@ describe('CalibrationSession — range capture', () => {
     const { c, t } = toRange()
     rangeFrames(c, t, { amplitude: 0.01 })
     expect(c.state.step).toBe('failed')
-    expect(c.state.failure).toMatch(/barely moved/i)
+    expect(c.state.failure).toMatch(/hardly moved up and down/i)
+  })
+
+  it('does not take a sideways wave for a range of heights (loudness would jump from silent to full within a hand\'s breadth)', () => {
+    const { c, t } = toRange()
+    let i = 0
+    while (c.state.step === 'range') {
+      t.now += 33
+      const w = Math.sin(i++ / 8)
+      c.update(frame({ left: trackedHand('left', 0.25, 0.5 + 0.3 * w), right: trackedHand('right', 0.75 + 0.2 * w, 0.5 + 0.05 * w) }), t.now)
+    }
+    const p = c.state.profile!
+    expect(p.ranges.left).not.toBeNull()
+    expect(p.ranges.right).toBeNull()
+    expect(p.warnings.join(' ')).toMatch(/right hand hardly moved up and down/i)
   })
 
   it('fails when no hands are seen at all', () => {
@@ -208,5 +222,35 @@ describe('CalibrationSession — range capture', () => {
       c.update(frame({ right: trackedHand('right', 0.75, y) }), t.now)
     }
     expect(c.state.profile!.ranges.right!.maxY).toBeLessThan(0.7)
+  })
+})
+
+describe('a calibration kept from an earlier visit', () => {
+  const range = (samples: number, minY = 0.25, maxY = 0.75): HandRange => ({ minX: 0.1, maxX: 0.4, minY, maxY, handSize: 0.14, samples })
+  const kept = (left: HandRange | null, right: HandRange | null): CalibrationProfile => ({
+    version: 1,
+    createdAt: 1,
+    handedness: { swap: true, observed: { right: 'Left', left: 'Right' }, agreement: { right: 1, left: 1 } },
+    ranges: { left, right },
+    warnings: [],
+  })
+
+  it('comes back as it was', () => {
+    const p = kept(range(60), range(52))
+    expect(reviveCalibration(JSON.parse(JSON.stringify(p)))).toEqual(p)
+  })
+
+  it('loses the range of a hand that had been seen for a moment only (an older version kept those), but not the left/right check', () => {
+    const p = reviveCalibration(kept(range(48), range(16, 0.4, 0.6)))!
+    expect(p.ranges.left).not.toBeNull()
+    expect(p.ranges.right).toBeNull()
+    expect(p.handedness.swap).toBe(true)
+  })
+
+  it('loses a range that is no range, and is not brought down by a damaged file', () => {
+    expect(reviveCalibration(kept(range(60, 0.5, 0.58), range(60)))!.ranges.left).toBeNull()
+    expect(reviveCalibration(kept({ ...range(60), minY: null as never }, range(60)))!.ranges).toMatchObject({ left: null, right: { samples: 60 } })
+    expect(reviveCalibration({ version: 1, handedness: { swap: false } })!.ranges).toEqual({ left: null, right: null })
+    for (const junk of [null, 5, 'x', [], {}, { version: 2 }, { version: 1, handedness: { swap: 'yes' } }]) expect(reviveCalibration(junk)).toBeNull()
   })
 })

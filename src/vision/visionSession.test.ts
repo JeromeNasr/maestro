@@ -92,6 +92,94 @@ function setup(opts: { getUserMedia?: () => Promise<MediaStream>; config?: Parti
   return { session, stream, getUserMedia, detector, createDetector, scheduler, doc, clock, video, statuses, frame }
 }
 
+/** A camera as Chrome runs it: the video's own clock never stands still, and every picture is announced once. */
+function liveCamera(s: ReturnType<typeof setup>) {
+  Object.defineProperty(s.video, 'currentTime', { get: () => s.clock.t / 1000, configurable: true })
+  let waiting: ((t: number, m: Partial<VideoFrameCallbackMetadata>) => void)[] = []
+  Object.assign(s.video, { requestVideoFrameCallback: (cb: (typeof waiting)[number]) => waiting.push(cb), cancelVideoFrameCallback: () => (waiting = []) })
+  s.session.attachVideo(s.video)
+  return {
+    /** The next picture is on the screen now; it was taken `ago` ms ago. */
+    picture(ago = 25, meta?: Partial<VideoFrameCallbackMetadata>) {
+      const now = waiting
+      waiting = []
+      now.forEach((cb) => cb(s.clock.t, meta ?? { captureTime: s.clock.t - ago }))
+    },
+    /** The display is redrawn `n` times, 7 ms apart (a 144 Hz screen). */
+    redraw(n: number) {
+      for (let i = 0; i < n; i++) {
+        s.clock.t += 7
+        s.scheduler.step()
+      }
+    },
+  }
+}
+
+describe('VisionSession — one look at every picture of the camera', () => {
+  it('a fast computer looks at each picture once, however often the screen is redrawn, and stamps it with the moment it was taken', async () => {
+    const s = setup()
+    const cam = liveCamera(s)
+    const stamps: number[] = []
+    s.session.onFrame((f) => f && stamps.push(f.timestampMs))
+    await s.session.startCamera()
+    const taken: number[] = []
+    for (let i = 0; i < 10; i++) {
+      s.clock.t += 1
+      taken.push(s.clock.t - 25)
+      cam.picture(25)
+      cam.redraw(5)
+    }
+    expect(s.detector.timestamps.length).toBe(10) // it used to be five times as many: the hand stood still and jumped
+    expect(stamps).toEqual(taken)
+  })
+
+  it('a slow model takes the newest picture as soon as it is free', async () => {
+    const jobs: ((r: DetectionResult) => void)[] = []
+    const det = new FakeDetector()
+    det.detect = (() => new Promise<DetectionResult>((resolve) => jobs.push(resolve))) as never
+    const s = setup({ createDetector: () => Promise.resolve(det) })
+    const cam = liveCamera(s)
+    await s.session.startCamera()
+    cam.picture()
+    expect(jobs).toHaveLength(1)
+    s.clock.t += 40
+    cam.picture() // the model is still busy with the first one
+    expect(jobs).toHaveLength(1)
+    s.clock.t += 40
+    jobs[0](result(rawHand('Right', 0.75)))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(jobs).toHaveLength(2) // without waiting for the next redraw
+    jobs[1](result(rawHand('Right', 0.75)))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(jobs).toHaveLength(2) // nothing new to look at
+  })
+
+  it('a browser that does not say when a picture was taken: the moment it was shown counts', async () => {
+    const s = setup()
+    const cam = liveCamera(s)
+    const stamps: number[] = []
+    s.session.onFrame((f) => f && stamps.push(f.timestampMs))
+    await s.session.startCamera()
+    const shown = s.clock.t
+    cam.picture(0, {})
+    cam.redraw(3)
+    expect(stamps).toEqual([shown])
+  })
+
+  it('when the announcements stop, the video clock takes over and tracking goes on', async () => {
+    const s = setup()
+    const cam = liveCamera(s)
+    await s.session.startCamera()
+    cam.redraw(1)
+    cam.picture()
+    const before = s.detector.timestamps.length
+    cam.redraw(100) // 700 ms without a word
+    expect(s.detector.timestamps.length).toBeGreaterThan(before + 10)
+  })
+})
+
 describe('VisionSession — camera lifecycle', () => {
   it('never touches the camera or loads a model until startCamera() is called', () => {
     const { getUserMedia, createDetector, session } = setup()

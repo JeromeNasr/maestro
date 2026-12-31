@@ -11,8 +11,6 @@ import { StrokeSegmenter, type StrokeCandidate } from './strokeSegmenter'
 import { TempoEstimator } from './tempoEstimator'
 import type { BeatEvent, ConductingEvent, ConductingState, CueProgress, EngineStats, GestureSnapshot, RejectReason } from './types'
 
-/** How far two neighbouring pairs of beats may differ and still be one tempo. */
-const PAIR_RATIO = 1.18
 /** Two hands in view together for this long are really two hands, not one hand detected twice. */
 const TWO_HANDS_MS = 600
 const BEATS: Record<TimeSignature, number> = { '2/4': 2, '3/4': 3, '4/4': 4 }
@@ -365,7 +363,7 @@ export class GestureEngine {
 
     this.chain++
     this.chainBeats.push({ tMs: s.ictusMs, skipped: decision.skipped })
-    if (this.chainBeats.length > 5) this.chainBeats.shift()
+    if (this.chainBeats.length > this.pattern.beats + 3) this.chainBeats.shift()
     if (!usedForTempo) {
       // Keep the chain intact so the next good beat measures from this one, but don't learn from it.
       this.tempo.breakChain()
@@ -391,7 +389,7 @@ export class GestureEngine {
    * Small-gesture adaptation. The default thresholds suit a comfortable, orchestra-sized stroke; people with a small
    * gesture (or a cramped space) would have most beats rejected as "too small". When the last few strokes are REGULAR —
    * similar in size and evenly spaced in time, which random waving and tremor are not — the amplitude and speed
-   * thresholds relax to just below those strokes. A hard floor (30 % of the default) means that tremor, drifting
+   * thresholds relax to just below those strokes. A hard floor (34 % of the default) means that tremor, drifting
    * and fidgeting can never qualify, and strokes that are larger than the default are unaffected.
    */
   private adaptiveThresholds(s: StrokeCandidate, minAmp: number, minPeak: number): { minAmp: number; minPeak: number } {
@@ -400,7 +398,7 @@ export class GestureEngine {
     if (r.length > 6) r.shift()
     const last = r.slice(-4)
     if (last.length < 4) return { minAmp, minPeak }
-    const floor = 0.3 * minAmp
+    const floor = 0.34 * minAmp
     const amps = last.map((x) => x.amplitude)
     const lo = Math.min(...amps)
     const hi = Math.max(...amps)
@@ -415,8 +413,8 @@ export class GestureEngine {
   }
 
   /**
-   * The last two beat intervals of the chain agree to within `maxRatio`; or, because real strokes alternate between long and short, the last
-   * two pairs of beats do (more strictly). Random waving seldom manages either.
+   * The last two beat intervals of the chain agree to within `maxRatio`; or, because the strokes of a pattern differ and lean the same way in every
+   * bar, each of them agrees with the same beat of the bar before. Random waving seldom manages either.
    */
   private regular(maxRatio: number): boolean {
     const c = this.chainBeats
@@ -424,12 +422,9 @@ export class GestureEngine {
     const iv = (i: number) => (c[i].tMs - c[i - 1].tMs) / (1 + c[i].skipped)
     const a = iv(c.length - 2)
     const bb = iv(c.length - 1)
-    const r = Math.max(a, bb) / Math.max(1, Math.min(a, bb))
-    if (r <= maxRatio) return true
-    if (this.chain < 6 || c.length < 5 || r > 1.9) return false
-    const now = a + bb
-    const before = iv(c.length - 3) + iv(c.length - 4)
-    return Math.max(now, before) / Math.min(now, before) <= PAIR_RATIO
+    const agree = (x: number, y: number) => Math.max(x, y) / Math.max(1, Math.min(x, y)) <= maxRatio
+    const bar = this.pattern.beats
+    return agree(a, bb) || (c.length >= bar + 3 && agree(bb, iv(c.length - 1 - bar)) && agree(a, iv(c.length - 2 - bar)))
   }
 
   private breakChain() {

@@ -19,6 +19,12 @@ export interface BeatInput {
   skipped: number
 }
 
+interface Point {
+  /** Beats since the chain began (missed ones count). */
+  idx: number
+  t: number
+}
+
 const median = (a: number[]) => {
   const s = [...a].sort((x, y) => x - y)
   const m = s.length >> 1
@@ -31,7 +37,8 @@ const median = (a: number[]) => {
  *  2. a gap much longer than the current beat restarts the interval chain (nothing learned across a tracking loss);
  *  3. an interval far from the recent median is an outlier and ignored — unless several in a row agree, which is a
  *     genuine tempo change and is accepted;
- *  4. the median feeds an exponential smoother whose per-beat change is capped.
+ *  4. the tempo is the slope of a line through the last beats, in which every beat of the bar may have its own lean; the first one is taken as it is,
+ *     later ones through an exponential smoother whose per-beat change is capped.
  */
 export class TempoEstimator {
   private intervals: number[] = []
@@ -39,8 +46,10 @@ export class TempoEstimator {
   private bpm: number | null = null
   private raw: number | null = null
   private pendingOutliers: number[] = []
+  /** The first tempo has been read from enough beats; from then on it moves smoothly. */
+  private settled = false
   /** Ictus times of the current chain against their beat index (missed beats count), for the regression estimate. */
-  private points: { idx: number; t: number }[] = []
+  private points: Point[] = []
 
   constructor(private cfg: TempoConfig, private beatsPerBar = 4) {}
 
@@ -78,6 +87,7 @@ export class TempoEstimator {
     this.lastT = null
     this.bpm = null
     this.raw = null
+    this.settled = false
     this.pendingOutliers = []
     this.points = []
   }
@@ -138,10 +148,18 @@ export class TempoEstimator {
       this.push(interval)
     }
 
-    const rawBpm = 60000 / (this.fitIntervalMs() ?? median(this.intervals))
+    // Three beats make a line. One interval says too little: at the start it would send the music off at a wrong speed, and after a hiccup the
+    // tempo held is the better guess.
+    const fitted = this.fitIntervalMs()
+    if (fitted === null) return null
+    // With less than a bar to go by, a small difference is as likely to be the lean of the pattern as a new tempo.
+    const small = this.settled && this.raw !== null && bar === null && Math.abs((fitted * this.raw) / 60000 - 1) < 0.1
+    const rawBpm = small ? this.raw! : 60000 / fitted
     this.raw = rawBpm
-    if (this.bpm === null) this.bpm = rawBpm
-    else {
+    if (this.bpm === null || !this.settled) {
+      this.bpm = rawBpm // the best reading of the first beats, not a walk that begins at the first interval
+      this.settled = this.points.length >= 4
+    } else {
       const target = this.bpm + this.cfg.smoothing * (rawBpm - this.bpm)
       const step = Math.max(-this.cfg.maxBpmStepPerBeat, Math.min(this.cfg.maxBpmStepPerBeat, target - this.bpm))
       this.bpm = Math.max(this.cfg.minBpm, Math.min(this.cfg.maxBpm, this.bpm + step))
@@ -155,30 +173,32 @@ export class TempoEstimator {
    * to whole frames and carries a steady bias (e.g. 70 BPM read as 72). A line through N beats divides that error by N.
    * Beats far off the line are dropped and the line refitted. If a short and a long fit disagree, the tempo is
    * changing: trust the short, more responsive one.
+   *
+   * As soon as a beat of the bar has come round again, beats are only compared with their own kind (one slope, but an offset for each beat of the
+   * bar), so a pattern that leans the same way in every bar does not bend the line. For chance errors that is as exact as one line through all.
    */
   private fitIntervalMs(): number | null {
-    const fit = (pts: { idx: number; t: number }[]): number | null => {
-      if (pts.length < 3) return null
-      const n = pts.length
-      const mi = pts.reduce((s, p) => s + p.idx, 0) / n
-      const mt = pts.reduce((s, p) => s + p.t, 0) / n
+    const line = (pts: Point[]) => {
       let sxx = 0
       let sxy = 0
-      for (const p of pts) {
-        sxx += (p.idx - mi) ** 2
-        sxy += (p.idx - mi) * (p.t - mt)
+      const middle = new Map<Point, Point>()
+      for (const kind of this.kinds(pts)) {
+        const m = { idx: kind.reduce((s, p) => s + p.idx, 0) / kind.length, t: kind.reduce((s, p) => s + p.t, 0) / kind.length }
+        for (const p of kind) {
+          middle.set(p, m)
+          sxx += (p.idx - m.idx) ** 2
+          sxy += (p.idx - m.idx) * (p.t - m.t)
+        }
       }
-      return sxx > 0 ? sxy / sxx : null
+      const slope = sxx > 0 ? sxy / sxx : null
+      return { slope, off: (p: Point) => Math.abs(p.t - middle.get(p)!.t - (slope ?? 0) * (p.idx - middle.get(p)!.idx)) }
     }
-    const robust = (pts: { idx: number; t: number }[]): number | null => {
-      let slope = fit(pts)
+    const robust = (pts: Point[]): number | null => {
+      if (pts.length < 3) return null
+      const { slope, off } = line(pts)
       if (slope === null) return null
-      const n = pts.length
-      const mi = pts.reduce((s, p) => s + p.idx, 0) / n
-      const mt = pts.reduce((s, p) => s + p.t, 0) / n
-      const kept = pts.filter((p) => Math.abs(p.t - (mt + slope! * (p.idx - mi))) <= 0.3 * slope!)
-      if (kept.length < pts.length && kept.length >= 3) slope = fit(kept)
-      return slope
+      const kept = pts.filter((p) => off(p) <= 0.3 * slope)
+      return kept.length < pts.length && kept.length >= 3 ? line(kept).slope : slope
     }
     const long = robust(this.points.slice(-8))
     if (long === null || long <= 0) return null
@@ -189,6 +209,16 @@ export class TempoEstimator {
       if (short !== null && short > 0 && Math.abs(short - long) / long > 0.07) return short
     }
     return long
+  }
+
+  /** The beats by their place in the bar, or all together while none has come round again. */
+  private kinds(pts: Point[]): Point[][] {
+    const by = new Map<number, Point[]>()
+    for (const p of pts) {
+      const k = p.idx % this.beatsPerBar
+      by.set(k, [...(by.get(k) ?? []), p])
+    }
+    return by.size < pts.length ? [...by.values()] : [pts]
   }
 
   /** Mean interval over exactly one bar, or null while there is no unbroken bar. */

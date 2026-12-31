@@ -115,6 +115,46 @@ describe('StrokeSegmenter', () => {
     expect(out[0].endedBy).toBe('timeout')
   })
 
+  describe('with few pictures a second (a slow computer)', () => {
+    /** One stroke of two hand sizes after another, down and up, 600 ms each, seen every `dt` ms from the moment `phase`. */
+    const few = (dt: number, phase: number) => {
+      const seg = new StrokeSegmenter(P)
+      const out: StrokeCandidate[] = []
+      const y = (t: number) => {
+        const k = Math.floor(t / 600)
+        const u = t / 600 - k
+        const e = 2 * u * u * (3 - 2 * u)
+        return k % 2 ? 2 - e : e
+      }
+      let prev = 0
+      for (let t = phase; t < 12000; t += dt) {
+        const c = seg.update({ tMs: t, pos: { x: 0, y: y(t) }, vel: { x: 0, y: ((y(t) - prev) / dt) * 1000 } })
+        if (c) out.push(c)
+        prev = y(t)
+      }
+      return out
+    }
+
+    it.each([100, 125, 150])('a picture every %i ms: a stroke keeps its length, whenever the pictures fall', (dt) => {
+      for (let phase = 0; phase < dt; phase += dt / 10) {
+        const strokes = few(dt, phase).slice(1, -1)
+        expect(Math.min(...strokes.map((s) => s.amplitude)), `phase ${phase}`).toBeGreaterThan(1.75) // of 2
+      }
+    })
+
+    it.each([33, 83, 125, 150])('a picture every %i ms: even strokes are found evenly, not on the grid of the pictures', (dt) => {
+      const off: number[] = []
+      for (let phase = 0; phase < dt; phase += dt / 10) {
+        const strokes = few(dt, phase).slice(1, -1)
+        expect(strokes.length).toBeGreaterThan(15)
+        strokes.slice(1).forEach((s, i) => off.push(s.ictusMs - strokes[i].ictusMs - 600))
+        for (const s of strokes) expect(s.ictusMs).toBeLessThanOrEqual(s.detectedMs)
+      }
+      const rms = Math.sqrt(off.reduce((a, x) => a + x * x, 0) / off.length)
+      expect(rms).toBeLessThan(0.2 * dt) // to the nearest picture it would be 0.41
+    })
+  })
+
   it('abort discards the stroke in progress', () => {
     const seg = new StrokeSegmenter(P)
     seg.update({ tMs: 0, pos: { x: 0, y: 0 }, vel: { x: 0, y: 3 } })

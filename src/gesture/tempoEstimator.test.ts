@@ -9,13 +9,39 @@ const beatsAt = (est: TempoEstimator, startMs: number, intervalMs: number, n: nu
 }
 
 describe('TempoEstimator — interval → BPM', () => {
-  it('needs two beats for the first interval', () => {
+  it('needs three beats for the first tempo: one interval says too little', () => {
     const e = new TempoEstimator(CFG)
     expect(e.addBeat({ tMs: 0, skipped: 0 })).toBeNull()
+    expect(e.addBeat({ tMs: 750, skipped: 0 })).toBeNull()
     expect(e.state).toBeNull()
-    const r = e.addBeat({ tMs: 750, skipped: 0 })
+    const r = e.addBeat({ tMs: 1500, skipped: 0 })
     expect(r!.state.bpm).toBeCloseTo(80)
     expect(r!.interval).toBe(750)
+  })
+
+  it('the first tempo is read from all the first beats, not a walk away from the first interval', () => {
+    const e = new TempoEstimator(CFG)
+    // 100 BPM; the first beat was seen 135 ms late (this read 129, then crept down)
+    for (const t of [135, 600, 1200, 1800]) e.addBeat({ tMs: t, skipped: 0 })
+    expect(Math.abs(e.state!.bpm - 100)).toBeLessThan(9)
+    for (const t of [2400, 3000]) e.addBeat({ tMs: t, skipped: 0 })
+    expect(Math.abs(e.state!.bpm - 100)).toBeLessThan(5)
+  })
+
+  it('after a hiccup the tempo held stands until there are beats enough for a new one', () => {
+    const e = new TempoEstimator(CFG)
+    e.setBeatsPerBar(3)
+    // 120 BPM in three; every bar leans the same way (as measured with few pictures a second)
+    const lean = [0, 60, -75]
+    const at = (i: number) => i * 500 + lean[i % 3]
+    for (let i = 0; i < 12; i++) e.addBeat({ tMs: at(i), skipped: 0 })
+    expect(Math.abs(e.state!.bpm - 120)).toBeLessThan(4)
+    for (const start of [13, 16, 19, 22, 25]) {
+      e.breakChain()
+      for (const i of [start, start + 1]) e.addBeat({ tMs: at(i), skipped: 0 })
+      expect(Math.abs(e.state!.bpm - 120), `from beat ${start}`).toBeLessThan(6) // it jumped to 145 and more
+      e.addBeat({ tMs: at(start + 2), skipped: 0 })
+    }
   })
 
   it.each([40, 60, 90, 120, 180])('converges on %i BPM for steady beats', (bpm) => {
@@ -37,7 +63,8 @@ describe('TempoEstimator — interval → BPM', () => {
   it('divides the interval across an inferred missed beat', () => {
     const e = new TempoEstimator(CFG)
     e.addBeat({ tMs: 0, skipped: 0 })
-    const r = e.addBeat({ tMs: 1500, skipped: 1 })
+    e.addBeat({ tMs: 1500, skipped: 1 })
+    const r = e.addBeat({ tMs: 2250, skipped: 0 })
     expect(r!.state.bpm).toBeCloseTo(80)
   })
 
@@ -86,7 +113,8 @@ describe('TempoEstimator — interval → BPM', () => {
     e.breakChain()
     expect(e.addBeat({ tMs: 20000, skipped: 0 })).toBeNull() // first beat of a new chain
     expect(e.state!.bpm).toBeCloseTo(100, 0)
-    expect(e.addBeat({ tMs: 20600, skipped: 0 })!.state.bpm).toBeCloseTo(100, 0)
+    e.addBeat({ tMs: 20600, skipped: 0 })
+    expect(e.addBeat({ tMs: 21200, skipped: 0 })!.state.bpm).toBeCloseTo(100, 0)
   })
 
   it('stability falls with irregular beats', () => {
