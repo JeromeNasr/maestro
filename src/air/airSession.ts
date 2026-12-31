@@ -97,7 +97,7 @@ export class AirSession {
   }
   /** Something about what is played changed: silence the hands, fetch what is missing. */
   private async refresh() {
-    this.rest()
+    this.hush()
     this.runClock()
     if (this.store.get().sound !== 'off') await this.enable()
   }
@@ -125,7 +125,7 @@ export class AirSession {
     void this.refresh()
   }
   setSlide(slide: boolean) {
-    this.rest()
+    this.hush()
     this.patch({ slide })
   }
   setSnap(snap: boolean) {
@@ -191,8 +191,11 @@ export class AirSession {
     this.patch(hand ? { lane2: lane } : { lane })
     if (this.player) this.recorder?.hold(hand, lane === null || !voice ? null : { id: voice.id, midi: ladder(voice, s.scale)[lane], level: this.level }, this.player.now - this.late)
   }
-  /** Let go: one hand, or both. */
+  /** The player lets go: one hand, or both. What the echo game is showing is not theirs to cut. */
   rest(hand?: Hand) {
+    if (this.store.get().echo?.phase !== 'listen') this.hush(hand)
+  }
+  private hush(hand?: Hand) {
     for (const h of hand === undefined ? ([0, 1] as const) : [hand]) {
       this.attack(h, null)
       const s = this.store.get()
@@ -257,7 +260,7 @@ export class AirSession {
     this.patch({ looping: false })
     this.phrase = []
     this.patch({ mode: 'melody', scale: 'five', tune: null, chords: false, echo: { phase: 'listen', length: 0, at: 0, best: bestEcho.get() } })
-    this.rest()
+    this.hush()
     this.runClock()
     void this.enable().then((ok) => {
       if (ok && this.store.get().echo?.phase === 'listen') this.nextPhrase()
@@ -276,7 +279,7 @@ export class AirSession {
   }
   private nextPhrase() {
     this.clearTimers()
-    this.rest()
+    this.hush()
     this.phrase = growPhrase(this.phrase, this.random)
     this.patch({ echo: { phase: 'listen', length: this.phrase.length, at: 0, best: bestEcho.get() } })
     this.phrase.forEach((lane, i) => {
@@ -287,7 +290,7 @@ export class AirSession {
       })
     })
     this.later(700 + this.phrase.length * ECHO_NOTE_MS, () => {
-      this.rest()
+      this.hush()
       this.judge = new EchoJudge(this.phrase)
       const e = this.store.get().echo
       if (e) this.patch({ echo: { ...e, phase: 'repeat' } })
@@ -330,6 +333,9 @@ export class AirSession {
     while (start < p.now + 2 * BEAT) start += LOOP_SEC
     this.recorder = new LayerRecorder(start, this.store.get().snap)
     this.patch({ rec: 'count' })
+    const { lane, lane2 } = this.store.get()
+    if (lane !== null) this.mark(0, lane)
+    if (lane2 !== null) this.mark(1, lane2)
     this.pass()
   }
   dropRecording() {
@@ -384,7 +390,7 @@ export class AirSession {
 
   /** Stop what has already been handed to the audio clock, and plan it again from now. */
   private cut() {
-    this.rest()
+    this.hush()
     this.player?.stop()
     if (this.player) this.planned = this.player.now
   }

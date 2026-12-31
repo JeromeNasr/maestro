@@ -152,6 +152,40 @@ describe('AirSession', () => {
     air.close()
     vi.useRealTimers()
   })
+  it('records the note that the hand is holding when the recording is asked for', async () => {
+    vi.useFakeTimers()
+    const { air, player } = rig()
+    await air.enable()
+    air.play(4, 0) // an open hand always sounds, also while it waits
+    await air.record()
+    const end = 4 * BEAT + 0.1 + LOOP_SEC + 0.2
+    while (player.now < end) {
+      player.now += 0.05
+      if (player.now > 4 * BEAT + 0.1 + 2 * BEAT) air.play(null, player.now * 1000)
+      air.pass()
+    }
+    expect(air.store.get().layers[0].notes.map((n) => [n.midi, n.at])).toEqual([[69, 0]])
+    air.close()
+    vi.useRealTimers()
+  })
+  it('echo: closing the hand or letting go of a key does not cut the note that is being shown', async () => {
+    vi.useFakeTimers()
+    const { air, log } = rig()
+    air.startEcho()
+    await vi.advanceTimersByTimeAsync(750)
+    expect(air.store.get()).toMatchObject({ echo: { phase: 'listen' }, lane: 3 })
+    log.length = 0
+    air.rest()
+    air.frame(null)
+    air.play(1, 0)
+    expect(log).toEqual([])
+    expect(air.store.get().lane).toBe(3)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(log).toEqual(['off']) // its own end
+    expect(air.store.get()).toMatchObject({ echo: { phase: 'repeat' }, lane: null })
+    air.close()
+    vi.useRealTimers()
+  })
   it('echo: listens, repeats, grows, remembers the best and ends on a wrong note', async () => {
     vi.useFakeTimers()
     const { air } = rig()

@@ -38,8 +38,9 @@ export class LayerRecorder {
   private rel(t: number) {
     return t - this.start
   }
-  private inside(at: number) {
-    return at >= -LayerRecorder.EARLY && at < LOOP_SEC
+  /** Begun during the count-in and still sounding: an open hand is never silent, so this is the first note of the layer. */
+  private heldOver(at: number) {
+    return at < -LayerRecorder.EARLY
   }
   private place(at: number) {
     return this.snap ? tidy(Math.max(0, at)) : Math.max(0, at)
@@ -49,16 +50,16 @@ export class LayerRecorder {
     const at = this.rel(t)
     const was = this.down[hand]
     if (was) {
-      const end = Math.min(LOOP_SEC, at)
       const unit = BEAT / 2
-      const long = end - was.at
-      if (long > 0.06) this.notes.push({ id: was.id, midi: was.midi, at: this.place(was.at), seconds: this.snap ? Math.max(unit, Math.round(long / unit) * unit) * 0.96 : long, level: was.level, hit: false })
+      const from = this.heldOver(was.at) ? 0 : was.at
+      const long = Math.min(LOOP_SEC, at) - from
+      if (long > (this.heldOver(was.at) ? unit / 2 : 0.06)) this.notes.push({ id: was.id, midi: was.midi, at: this.place(from), seconds: this.snap ? Math.max(unit, Math.round(long / unit) * unit) * 0.96 : long, level: was.level, hit: false })
     }
-    this.down[hand] = note && this.inside(at) ? { ...note, at } : null
+    this.down[hand] = note && at < LOOP_SEC ? { ...note, at } : null
   }
   hit(id: InstrumentId, midi: number, level: number, t: number) {
     const at = this.rel(t)
-    if (this.inside(at)) this.notes.push({ id, midi, at: this.place(at), seconds: 1, level, hit: true })
+    if (!this.heldOver(at) && at < LOOP_SEC) this.notes.push({ id, midi, at: this.place(at), seconds: 1, level, hit: true })
   }
   finish(): LoopNote[] {
     for (const h of [0, 1] as const) this.hold(h, null, this.start + LOOP_SEC)
