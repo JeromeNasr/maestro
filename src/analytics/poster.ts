@@ -1,8 +1,7 @@
 import { FAMILY_COLOR, FAMILY_REST, PAPER, PAPER_DIM, VELVET } from '@/lib/theme'
-import { quartersPerBeat } from '@/conducting/conductorBridge'
-import { getComposition } from '@/library/compositions'
 import { formatSeconds, pct, sourceLabel } from './metrics'
 import type { SessionRecord } from './types'
+import { writtenBpm } from './writtenBpm'
 
 export interface CardLine { label: string; value: string; note: 'measured' | 'estimate' }
 
@@ -32,9 +31,7 @@ export function rays(r: SessionRecord): Ray[] {
   const s = r.tempo.series
   if (r.source === 'none' || s.length === 0) return []
   const end = Math.max(r.playingSec, s[s.length - 1][0] + 0.5)
-  // a 4/4 piece can be conducted in two: then each beat of the hand is two written beats
-  const written = getComposition(r.compositionId)?.timeSignature ?? r.timeSignature
-  const perBeat = r.referenceBpm / quartersPerBeat(written, r.timeSignature)
+  const perBeat = writtenBpm(r)
   return s.map(([t, bpm], i) => {
     const next = i + 1 < s.length ? s[i + 1][0] : end
     const ratio = Math.max(0.6, Math.min(1.4, bpm / perBeat))

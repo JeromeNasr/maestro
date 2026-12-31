@@ -1,4 +1,5 @@
 import type { ConductingSession } from '@/conducting/conductingSession'
+import { conductingLabel } from '@/library/meters'
 import { TWISTS, twistInfo, type TwistId } from '@/audio/twist'
 import { COMPOSITIONS } from '@/library/compositions'
 import { selectComposition } from '@/library/selection'
@@ -57,7 +58,7 @@ export function StudioHeader({ session, all }: { session: ConductingSession; all
             onChange={(e) => session.setTimeSignature(e.target.value as typeof s.ts)}
             className="field px-2 py-2 disabled:opacity-60"
           >
-            {(c?.conductingOptions ?? [s.ts]).map((ts) => <option key={ts} value={ts}>{ts}{c && ts !== c.timeSignature ? ' (in two)' : ''}</option>)}
+            {(c?.conductingOptions ?? [s.ts]).map((ts) => <option key={ts} value={ts}>{c ? conductingLabel(c, ts) : ts}</option>)}
           </select>
         </label>}
       </div>

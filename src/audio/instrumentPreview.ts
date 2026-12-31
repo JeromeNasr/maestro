@@ -73,6 +73,8 @@ export class InstrumentPreview {
       const make = this.opts.contextFactory ?? (() => new AudioContext({ latencyHint: 'interactive' }))
       this.ctx = make()
     }
+    // The browser may have put the sound to sleep meanwhile (a phone call, another program). An offline context says no, and needs none.
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined)
     return this.ctx
   }
 

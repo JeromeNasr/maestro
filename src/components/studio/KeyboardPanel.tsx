@@ -1,23 +1,21 @@
 import { useEffect } from 'react'
 import type { ConductingSession } from '@/conducting/conductingSession'
+import { freeKey, takeKey } from '@/lib/keys'
 import { useStore } from '@/lib/store'
 import { useAudio } from './useConductingSession'
-
-const typing = (t: EventTarget | null) => {
-  const el = t as HTMLElement | null
-  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
-}
 
 /** T taps the beat and the up/down arrows set the loudness, whether or not the panel below is open. */
 export function useKeyboardConducting(session: ConductingSession) {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return
-      if (e.key === 't' || e.key === 'T') session.tapBeat()
-      else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && session.transport === 'playing') {
+      const louder = e.key === 'ArrowUp'
+      if (e.key.toLowerCase() === 't' && freeKey(e)) {
+        takeKey(e)
+        session.tapBeat()
+      } else if ((louder || e.key === 'ArrowDown') && session.transport === 'playing' && freeKey(e)) {
         // while nothing plays the arrows scroll the page as usual
         e.preventDefault()
-        session.setManualDynamics(session.audioSnapshot.dynamicsLevel + (e.key === 'ArrowUp' ? 0.08 : -0.08))
+        session.setManualDynamics(session.audioSnapshot.dynamicsLevel + (louder ? 0.08 : -0.08))
       }
     }
     window.addEventListener('keydown', down)

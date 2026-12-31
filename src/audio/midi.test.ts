@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import midiPkg from '@tonejs/midi'
 import { MidiParseError, parseMidi } from './midi'
-import { barAndBeat, mapBpmAt, nominalDurationSec, sectionsUsed, tempoRatioAt } from './score'
+import { barAndBeat, barsOf } from './bars'
+import { mapBpmAt, nominalDurationSec, sectionsUsed } from './score'
 
 const { Midi } = midiPkg
 const file = (name: string) => new Uint8Array(readFileSync(`public/midi/${name}`))
@@ -62,8 +63,8 @@ describe('parseMidi — the original compositions (real files)', () => {
     expect(s.tempoMap.length).toBeGreaterThan(10)
     expect(mapBpmAt(s, 0)).toBeCloseTo(84, 1)
     expect(mapBpmAt(s, s.totalBeats - 1)).toBeLessThan(75)
-    expect(tempoRatioAt(s, 0)).toBeCloseTo(1)
-    expect(tempoRatioAt(s, s.totalBeats - 1)).toBeLessThan(0.9)
+    expect(mapBpmAt(s, 0) / s.referenceBpm).toBeCloseTo(1)
+    expect(mapBpmAt(s, s.totalBeats - 1) / s.referenceBpm).toBeLessThan(0.9)
     // monotonically slowing at the end
     const tail = s.tempoMap.slice(1).map((t) => t.bpm)
     for (let i = 1; i < tail.length; i++) expect(tail[i]).toBeLessThanOrEqual(tail[i - 1])
@@ -80,10 +81,10 @@ describe('parseMidi — the original compositions (real files)', () => {
   })
 
   it('positions convert to bar and beat', () => {
-    const s = parseMidi(file('evening-minuet.mid'))
-    expect(barAndBeat(s, 0)).toEqual({ bar: 1, beat: 1 })
-    expect(barAndBeat(s, 4)).toEqual({ bar: 2, beat: 2 })
-    expect(barAndBeat(s, 9)).toEqual({ bar: 4, beat: 1 })
+    const bars = barsOf(parseMidi(file('evening-minuet.mid')))
+    expect(barAndBeat(bars, 0)).toEqual({ bar: 1, beat: 1 })
+    expect(barAndBeat(bars, 4)).toEqual({ bar: 2, beat: 2 })
+    expect(barAndBeat(bars, 9)).toEqual({ bar: 4, beat: 1 })
   })
 })
 

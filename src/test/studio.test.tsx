@@ -199,15 +199,38 @@ describe('Studio — playback controls', () => {
     expect(backend().silenced).toBe(true)
   })
 
-  it('Space on a focused button keeps its normal meaning (does not pause)', async () => {
+  it('Space on a button reached with Tab presses that button; it does not pause', async () => {
     await renderStudio()
     await userEvent.click(screen.getByRole('button', { name: 'Start' }))
     await screen.findByRole('region', { name: /emergency controls/i })
     const stopBtn = screen.getByRole('button', { name: 'Stop', hidden: false })
-    stopBtn.focus()
-    const ev = new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true })
-    stopBtn.dispatchEvent(ev)
-    expect(ev.defaultPrevented).toBe(false)
+    for (let i = 0; i < 60 && document.activeElement !== stopBtn; i++) await userEvent.tab()
+    expect(stopBtn).toHaveFocus()
+    await userEvent.keyboard(' ')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled()) // stopped, not paused
+  })
+
+  it('Space pauses and T taps whatever was clicked last: a button, a slider, a checkbox', async () => {
+    await renderStudio()
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }))
+    await screen.findByRole('region', { name: /emergency controls/i })
+    const main = () => screen.getAllByRole('button', { name: /^(Pause|Resume)$/ })[0].textContent
+    const last = [
+      screen.getByRole('button', { name: 'Concert view' }),
+      screen.getAllByRole('slider')[0],
+      screen.getByRole('checkbox', { name: 'Expressive playback' }),
+    ]
+    for (const [i, control] of last.entries()) {
+      await userEvent.click(control)
+      const before = main()
+      await userEvent.keyboard(' ')
+      expect(main(), `after clicking control ${i}`).not.toBe(before)
+      await userEvent.click(control)
+      await userEvent.keyboard('t')
+      await new Promise((r) => setTimeout(r, 400)) // a beat
+    }
+    await userEvent.click(screen.getByRole('button', { name: /no camera/i }))
+    expect(screen.getByTestId('tap-bpm')).toHaveTextContent(/BPM/) // three taps, in spite of the slider and the checkbox
   })
 })
 

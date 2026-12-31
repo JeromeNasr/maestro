@@ -1,27 +1,28 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { barIndexAt, barsOf } from '@/audio/bars'
 import { indexScore, visibleNotes } from '@/audio/scoreView'
 import type { ConductingSession } from '@/conducting/conductingSession'
 import { isLite } from '@/lib/perf'
 import { noteName } from '@/lib/notes'
 import { FAMILY_COLOR, PAPER } from '@/lib/theme'
-import { useStudio } from './useConductingSession'
+import { useScore, useStudio } from './useConductingSession'
 
 const AHEAD = 14
 const BEHIND = 3
 
 /** A scrolling piano roll of the piece with a playhead: what is coming, and where you are. Drawn from the real score. */
 export function ScoreView({ session }: { session: ConductingSession }) {
-  const title = useStudio(session, (s) => (s.load === 'ready' ? (s.composition?.title ?? 'the piece') : null))
+  const title = useStudio(session, (s) => s.composition?.title ?? 'the piece')
   const canvas = useRef<HTMLCanvasElement>(null)
-  const score = session.loadedScore
-  const idx = useMemo(() => (title && score ? indexScore(score) : null), [title, score])
+  const score = useScore(session)
+  const idx = useMemo(() => (score ? indexScore(score) : null), [score])
 
   useEffect(() => {
     const c = canvas.current
     if (!c || !idx || !score) return
     let raf = 0
     let last = 0
-    const bpb = score.beatsPerBar
+    const bars = barsOf(score)
     const draw = () => {
       const ctx = c.getContext('2d')
       if (!ctx) return
@@ -35,7 +36,7 @@ export function ScoreView({ session }: { session: ConductingSession }) {
       const py = (m: number) => h - 8 - ((m - idx.lo + 0.5) / span) * (h - 8)
       ctx.clearRect(0, 0, w, h)
       ctx.fillStyle = 'rgba(255,241,236,.14)'
-      for (let b = Math.ceil(from / bpb) * bpb; b < to; b += bpb) ctx.fillRect(Math.round(px(b)), 0, 1, h)
+      for (let i = barIndexAt(bars, from); i < bars.length && bars[i].start < to; i++) ctx.fillRect(Math.round(px(bars[i].start)), 0, 1, h)
       const noteH = Math.max(3, Math.min(14, h / span - 1))
       for (const n of visibleNotes(idx, from, to)) {
         ctx.fillStyle = FAMILY_COLOR[n.section]

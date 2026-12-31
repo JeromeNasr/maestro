@@ -8,6 +8,8 @@ export interface RecorderMeta {
   compositionTitle: string
   timeSignature: TimeSignature
   referenceBpm: number
+  /** The written tempo in beats of the hand. */
+  writtenBpm?: number
   startedAt: Date
 }
 
@@ -182,6 +184,7 @@ export class SessionRecorder {
       completed: info.completed,
       playingSec: Math.round(info.playingSec * 10) / 10,
       referenceBpm: m.referenceBpm,
+      ...(m.writtenBpm !== undefined ? { writtenBpm: m.writtenBpm } : {}),
       beats: { accepted: this.accepted, usedForTempo: this.usedForTempo, offPattern, resyncs: stats?.resyncs ?? 0, skipped: stats?.skippedBeats ?? 0 },
       patternAdherence: hasHands && strokes > 0 ? this.accepted / strokes : null,
       tempo: {

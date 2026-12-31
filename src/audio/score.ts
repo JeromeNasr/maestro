@@ -46,10 +46,12 @@ export interface Score {
   tracks: ScoreTrack[]
   /** End of the last note, in beats. */
   totalBeats: number
-  /** The first tempo: the speed the music should have when the conductor follows it exactly. */
+  /** The tempo of most of the piece, in quarter notes a minute. */
   referenceBpm: number
-  /** Beats (quarter notes) per bar of the first meter. */
+  /** Beats (quarter notes) per bar of the meter that is in force for most of the piece. */
   beatsPerBar: number
+  /** Quarter notes before the first whole bar (0 when the music begins on the first beat of one). See bars.ts. */
+  upbeat?: number
 }
 
 /** Tempo of the score at a beat, from its tempo map (the composer's own ritardandi etc.). */
@@ -62,9 +64,13 @@ export function mapBpmAt(score: Score, beat: number): number {
   return bpm
 }
 
-/** Composer tempo relative to the reference tempo (1 = as written at the start). */
-export function tempoRatioAt(score: Score, beat: number): number {
-  return mapBpmAt(score, beat) / score.referenceBpm
+/** The tempo that is in force longest: half of the playing time is slower, half is faster. */
+export function mainTempo(marks: readonly TempoMark[], totalBeats: number): number {
+  const spans = marks.map((m, i) => ({ bpm: m.bpm, minutes: Math.max(0, Math.min(marks[i + 1]?.beat ?? totalBeats, totalBeats) - m.beat) / m.bpm })).sort((a, b) => a.bpm - b.bpm)
+  const half = spans.reduce((t, s) => t + s.minutes, 0) / 2
+  let sum = 0
+  for (const s of spans) if ((sum += s.minutes) >= half && s.minutes > 0) return s.bpm
+  return marks[0]?.bpm ?? 120
 }
 
 export function sectionsUsed(score: Score): SectionId[] {
@@ -86,11 +92,4 @@ export function nominalDurationSec(score: Score): number {
     if (to > from) sec += ((to - from) * 60) / marks[i].bpm
   }
   return sec
-}
-
-/** "bar.beat" (1-based) for a position in beats. */
-export function barAndBeat(score: Score, positionBeats: number): { bar: number; beat: number } {
-  const per = score.beatsPerBar
-  const b = Math.max(0, positionBeats)
-  return { bar: Math.floor(b / per) + 1, beat: Math.floor(b % per) + 1 }
 }

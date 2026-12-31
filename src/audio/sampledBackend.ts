@@ -154,6 +154,10 @@ export class SampledBackend implements AudioBackend {
     this.info = { kind: 'sampled', sampleRate: ctx.sampleRate, baseLatencySec: ctx.baseLatency, contextState: ctx.state, detail: `${this.manifest.source.name} (${this.manifest.source.license})` }
   }
 
+  wake() {
+    if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined)
+  }
+
   private baseUrl(): string {
     return this.opts.baseUrl ?? `${import.meta.env.BASE_URL ?? '/'}samples/`
   }
@@ -247,8 +251,8 @@ export class SampledBackend implements AudioBackend {
     return [...new Set(instruments.map((i) => SAMPLE_SET_OF[i] ?? i))]
   }
 
-  /** Download + decode the sample sets for these instruments (idempotent, resumable, reports progress). */
-  async prepare(instruments: InstrumentId[], onProgress?: (p: LoadProgress) => void): Promise<void> {
+  /** Download + decode the sample sets for these instruments (idempotent, resumable, reports progress, stops asking once aborted). */
+  async prepare(instruments: InstrumentId[], onProgress?: (p: LoadProgress) => void, signal?: AbortSignal): Promise<void> {
     const ctx = this.ctx
     const manifest = this.manifest
     if (!ctx || !manifest) throw new Error('Audio is not initialised')
@@ -263,7 +267,7 @@ export class SampledBackend implements AudioBackend {
     const fetchBytes = this.opts.fetchBytes ?? fetchBytesCached
     let next = 0
     const worker = async () => {
-      while (next < jobs.length) {
+      while (next < jobs.length && !signal?.aborted) {
         const job = jobs[next++]
         try {
           const bytes = await fetchBytes(`${this.baseUrl()}${job.file}`, this.cacheName)
@@ -271,13 +275,15 @@ export class SampledBackend implements AudioBackend {
           this.buffers.set(job.file, buf)
           this.decodedBytes += buf.length * buf.numberOfChannels * 4
         } catch (e) {
+          if (signal?.aborted) return // nobody is waiting for it any more
           throw new SampleLoadError(`Could not load the ${job.set} samples (${job.file}): ${e instanceof Error ? e.message : String(e)}`, { cause: e })
         }
         loaded++
-        onProgress?.({ loaded, total, instrument: job.set })
+        if (!signal?.aborted) onProgress?.({ loaded, total, instrument: job.set })
       }
     }
     await Promise.all(Array.from({ length: Math.min(LOAD_CONCURRENCY, Math.max(1, total)) }, worker))
+    if (signal?.aborted) return
     for (const id of instruments) this.ready.add(id)
     this.info = { ...this.info, detail: `${this.info.detail?.split('; ')[0] ?? ''}; ${this.buffers.size} samples, ${(this.decodedBytes / 1048576).toFixed(0)} MB decoded` }
   }
@@ -323,9 +329,12 @@ export class SampledBackend implements AudioBackend {
     g.gain.linearRampToValueAtTime(level, time + 0.012)
     src.connect(g)
     g.connect(this.instBus.get(inst)!)
-    // Voice stealing: never more than N per instrument, the oldest one is released quickly.
+    // Voice stealing: never more than N per instrument, the oldest one is released quickly (and forgotten, or the next would take it again).
     const same = this.voices.filter((v) => v.inst === inst)
-    if (same.length >= (this.lite ? MAX_VOICES_LITE : MAX_VOICES_PER_INSTRUMENT)) this.release(same[0], time)
+    if (same.length >= (this.lite ? MAX_VOICES_LITE : MAX_VOICES_PER_INSTRUMENT)) {
+      this.release(same[0], time)
+      this.voices.splice(this.voices.indexOf(same[0]), 1)
+    }
     const voice: Voice = { src, gain: g, inst, endsAt }
     this.voices.push(voice)
     src.onended = () => {

@@ -4,6 +4,7 @@ import { LoopPanel } from '@/components/air/LoopPanel'
 import { AIR_VOICES, ladder, laneAt, laneBand, LANES, PADS, padAt, TUNES, type TuneId } from '@/air/airField'
 import { instrumentInfo, type InstrumentId } from '@/audio/instruments'
 import { Celebrate } from '@/components/fx/Celebrate'
+import { freeKey, takeKey } from '@/lib/keys'
 import { noteName } from '@/lib/notes'
 import { saveTrace } from '@/lib/saveFile'
 import { isLite } from '@/lib/perf'
@@ -15,7 +16,6 @@ import type { HandFrame } from '@/vision/types'
 import { VisionSession } from '@/vision/visionSession'
 
 const KEYS = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k']
-const typing = (t: EventTarget | null) => t instanceof HTMLElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName)
 
 /** Play an instrument in the air: height is pitch, a fist is silence, and drums are struck where they hang. */
 export function Air() {
@@ -45,9 +45,9 @@ export function Air() {
       air.rest()
     }
     const press = (e: KeyboardEvent) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return
       const i = KEYS.indexOf(e.key.toLowerCase())
-      if (i < 0) return
+      if (i < 0 || !freeKey(e)) return
+      takeKey(e)
       const go = () => {
         if (air.store.get().mode === 'drums') {
           if (i < PADS.length) air.strike(i, 0.75)

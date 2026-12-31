@@ -123,6 +123,52 @@ describe('SampledBackend', () => {
     expect(ctx.created.sources[0].kind).toBe('osc')
   })
 
+  it('never sounds more than 22 voices of one instrument: the oldest make room, each only once', async () => {
+    const { ctx, backend } = make()
+    await backend.init()
+    await backend.prepare(['violins'])
+    for (let i = 0; i < 40; i++) backend.scheduleNote(note({ midi: 55 + (i % 20), timeSec: 10 + i * 0.001, durationSec: 5, instrument: 'violins' }))
+    backend.pump()
+    const sounding = ctx.created.sources.filter((s) => s.stopped! > 11)
+    expect(ctx.created.sources).toHaveLength(40)
+    expect(sounding).toHaveLength(22)
+    expect(sounding).toEqual(ctx.created.sources.slice(-22)) // the newest ones
+  })
+
+  it('stops asking for samples once nobody wants them, and says nothing more about progress', async () => {
+    const waiting: (() => void)[] = []
+    const { backend, fetched } = make({
+      fetchBytes: (url) => new Promise((resolve) => {
+        fetched.push(url)
+        waiting.push(() => resolve(new TextEncoder().encode(url).buffer as ArrayBuffer))
+      }),
+    })
+    await backend.init()
+    const cancel = new AbortController()
+    const seen: number[] = []
+    const done = backend.prepare(['violins', 'timpani'], (p) => seen.push(p.loaded), cancel.signal)
+    await vi.waitFor(() => expect(fetched).toHaveLength(4)) // four at a time
+    cancel.abort()
+    waiting.splice(0).forEach((go) => go())
+    await done
+    expect(fetched).toHaveLength(4)
+    expect(seen).toEqual([0])
+    void backend.prepare(['violins', 'timpani'])
+    await vi.waitFor(() => expect(fetched).toHaveLength(7)) // only the three that were missing
+    waiting.splice(0).forEach((go) => go())
+  })
+
+  it('wakes a context that the browser has put to sleep', async () => {
+    const { ctx, backend } = make()
+    await backend.init()
+    const resume = vi.spyOn(ctx, 'resume')
+    backend.wake()
+    expect(resume).not.toHaveBeenCalled()
+    ctx.state = 'suspended'
+    backend.wake()
+    expect(resume).toHaveBeenCalledTimes(1)
+  })
+
   it('dispose() closes the context and disconnects the graph', async () => {
     const { ctx, backend } = make()
     await backend.init()

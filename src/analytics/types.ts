@@ -22,7 +22,10 @@ export interface SessionRecord {
   completed: boolean
   /** MEASURED: seconds of music actually played (audio clock; pauses excluded). */
   playingSec: number
+  /** The written tempo in quarter notes a minute. */
   referenceBpm: number
+  /** The same in beats of the hand (missing in older records; ask writtenBpm.ts). */
+  writtenBpm?: number
   beats: {
     /** MEASURED (as classified by the gesture engine): beats accepted as part of the pattern. */
     accepted: number

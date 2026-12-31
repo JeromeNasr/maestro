@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useSelect } from '@/lib/store'
 import type { ConductingSession } from '@/conducting/conductingSession'
 import { LivingStage } from './LivingStage'
+import { LoadingOrchestra } from './LoadingOrchestra'
 import { ScoreView } from './ScoreView'
 import { WishStrip } from './WishStrip'
 import { useAudio, useGesture, useStudio } from './useConductingSession'
@@ -35,27 +36,30 @@ export function StagePanel({ session, concert, onConcert }: { session: Conductin
 
 function PlayWishes({ session }: { session: ConductingSession }) {
   const idle = useSelect(session.wishes.store, (s) => s.phase === 'idle')
-  const ready = useStudio(session, (s) => s.load === 'ready' && !s.encore)
-  const loading = useAudio(session, (a) => a.samples.state === 'loading' || a.status === 'initializing')
+  const ready = useStudio(session, (s) => s.load === 'ready' && !s.encore && !s.starting)
   if (!idle) return null
-  return <button type="button" className="btn btn-ghost !py-1.5" disabled={!ready || loading} title="A game: the score asks for faster, softer, back in tempo. Get the orchestra there in time." onClick={() => void session.playWishes()}>Play a game</button>
+  return <button type="button" className="btn btn-ghost !py-1.5" disabled={!ready} title="A game: the score asks for faster, softer, back in tempo. Get the orchestra there in time." onClick={() => void session.playWishes()}>Play a game</button>
 }
 
 /** What an audience wants to know, readable from the back of the room. */
 function ConcertTitle({ session }: { session: ConductingSession }) {
-  const c = useStudio(session, (s) => ({ title: s.composition?.title, composer: s.composition?.composer, ready: s.load === 'ready' }))
-  const a = useAudio(session, (x) => ({ on: x.transport === 'playing' || x.transport === 'paused', bpm: x.currentBpm === null ? null : Math.round(x.currentBpm) }))
+  const c = useStudio(session, (s) => ({ title: s.composition?.title, composer: s.composition?.composer, ready: s.load === 'ready' && !s.starting, per: s.quartersPerBeat }))
+  const a = useAudio(session, (x) => ({ on: x.transport === 'playing' || x.transport === 'paused', bpm: x.currentBpm === null ? null : Math.round(x.currentBpm / c.per), error: x.status === 'error' ? x.error : null }))
   const mark = useGesture(session, (g) => (g.dynamics.source === 'default' ? null : g.dynamics.mark))
   return (
-    <div className="flex flex-1 flex-wrap items-baseline gap-x-8 gap-y-1">
-      <div>
+    <div className="flex flex-1 flex-wrap items-center gap-x-8 gap-y-2">
+      <div className="mr-auto">
         <p className="font-display text-3xl font-black" style={{ fontStretch: '120%' }}>{c.title}</p>
         <p className="mt-1 text-lg text-ivory-dim">{c.composer}</p>
       </div>
       {a.on ? (
-        <p className="figure ml-auto pr-6 text-3xl text-gold">{a.bpm} <span className="font-sans text-base font-medium text-ivory-dim">beats a minute{mark ? `, ${mark}` : ''}</span></p>
+        <p className="figure pr-6 text-3xl text-gold">{a.bpm} <span className="font-sans text-base font-medium text-ivory-dim">beats a minute{mark ? `, ${mark}` : ''}</span></p>
       ) : (
-        <button type="button" className="btn btn-gold ml-auto mr-4" disabled={!c.ready} onClick={() => void session.start()}>Begin</button>
+        <>
+          {a.error && <p role="alert" className="max-w-md text-sm text-gold-soft">{a.error}</p>}
+          <LoadingOrchestra session={session} className="w-60" />
+          <button type="button" className="btn btn-gold !py-1.5" disabled={!c.ready} onClick={() => void session.start()}>Begin</button>
+        </>
       )}
     </div>
   )

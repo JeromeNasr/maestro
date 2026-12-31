@@ -166,20 +166,107 @@ describe('Sequencer — musical-time scheduling', () => {
     expect((p2 - p1) / (10 + 0.025)).toBeCloseTo(2, 1) // 120 BPM = 2 beats per second
   })
 
-  it('follows the composer\'s own tempo map (ritardando) on top of the conductor tempo', () => {
-    const s = score(Array.from({ length: 40 }, (_, i) => ({ startBeat: i, midi: 60 })), { tempoMap: [{ beat: 0, bpm: 120 }, { beat: 20, bpm: 60 }] })
-    const seq = new Sequencer(s, { tempoTauSec: 0.001, maxSlewBpmPerSec: 1e6 }, 120)
-    seq.play(0)
-    const out = run(seq, 0, 60)
-    const before = out.find((n) => n.beat === 10 + 1)!.timeSec - out.find((n) => n.beat === 10)!.timeSec
-    const after = out.find((n) => n.beat === 30 + 1)!.timeSec - out.find((n) => n.beat === 30)!.timeSec
-    expect(before).toBeCloseTo(0.5, 2)
-    expect(after).toBeCloseTo(1.0, 2) // half speed after the mark
-    // conducting 1.5× faster scales both
-    const fast = new Sequencer(s, { tempoTauSec: 0.001, maxSlewBpmPerSec: 1e6 }, 180)
-    fast.play(0)
-    const o2 = run(fast, 0, 40)
-    expect(o2.find((n) => n.beat === 31)!.timeSec - o2.find((n) => n.beat === 30)!.timeSec).toBeCloseTo(1 / 1.5, 2)
+  describe('who sets the speed', () => {
+    const quick = { tempoTauSec: 0.001, maxSlewBpmPerSec: 1e6 }
+    const beats = (n: number) => Array.from({ length: n }, (_, i) => ({ startBeat: i, midi: 60 }))
+    /** Seconds from one beat to the next where they are really played. */
+    const gap = (out: ScheduledNote[], beat: number) => out.find((n) => n.beat === beat + 1)!.timeSec - out.find((n) => n.beat === beat)!.timeSec
+    /** A slow introduction of 32 beats, then a fast part. */
+    const introAndAllegro = () => score(beats(100), { tempoMap: [{ beat: 0, bpm: 60 }, { beat: 32, bpm: 132 }], referenceBpm: 132 })
+
+    it('nobody conducting: every tempo mark is played as written', () => {
+      const seq = new Sequencer(introAndAllegro(), quick)
+      seq.play(0)
+      const out = run(seq, 0, 60)
+      expect(gap(out, 0)).toBeCloseTo(1, 2)
+      expect(gap(out, 30)).toBeCloseTo(1, 2)
+      expect(gap(out, 32)).toBeCloseTo(60 / 132, 2) // at once, with the first note of the new part
+      expect(gap(out, 80)).toBeCloseTo(60 / 132, 2)
+    })
+
+    it('somebody conducting: the music moves at THEIR speed in every part of the piece', () => {
+      const seq = new Sequencer(introAndAllegro(), quick, 80)
+      seq.play(0)
+      const out = run(seq, 0, 80)
+      for (const b of [5, 30, 32, 40, 80]) expect(gap(out, b), `beat ${b}`).toBeCloseTo(60 / 80, 2)
+    })
+
+    it('a first tempo mark that means little (a silent bar at 120, one odd beat) does not colour the rest', () => {
+      for (const tempoMap of [[{ beat: 0, bpm: 120 }, { beat: 4, bpm: 72 }], [{ beat: 0, bpm: 40 }, ...Array.from({ length: 90 }, (_, i) => ({ beat: i + 1, bpm: i % 2 ? 92 : 100 }))]]) {
+        const seq = new Sequencer(score(beats(90), { tempoMap }), quick, 80)
+        seq.play(0)
+        const out = run(seq, 0, 62)
+        const speed = ((out.find((n) => n.beat === 60)!.timeSec - out.find((n) => n.beat === 20)!.timeSec) / 40) * 80
+        expect(speed).toBeGreaterThan(58)
+        expect(speed).toBeLessThan(62)
+      }
+    })
+
+    it('small changes of tempo inside a passage still bend the conductor\'s beat, never by more than a third', () => {
+      const tempoMap = [{ beat: 0, bpm: 100 }, { beat: 40, bpm: 90 }, { beat: 41, bpm: 80 }, { beat: 42, bpm: 100 }, { beat: 60, bpm: 20 }, { beat: 61, bpm: 100 }]
+      const seq = new Sequencer(score(beats(100), { tempoMap }), quick, 100)
+      seq.play(0)
+      const out = run(seq, 0, 62)
+      expect(gap(out, 20)).toBeCloseTo(0.6, 2)
+      expect(gap(out, 41)).toBeCloseTo(0.75, 2)
+      expect(gap(out, 50)).toBeCloseTo(0.6, 2)
+      expect(gap(out, 60)).toBeLessThan(0.6 * 1.6) // written: five times slower
+      expect(gap(out, 60)).toBeGreaterThan(0.6 * 1.4)
+    })
+
+    it('keeps the written slowing-down at the very end under a conductor', () => {
+      const s = score(beats(80), { tempoMap: [{ beat: 0, bpm: 100 }, ...Array.from({ length: 12 }, (_, i) => ({ beat: 68 + i, bpm: 98 - i * 2 }))] })
+      const seq = new Sequencer(s, quick, 120)
+      seq.play(0)
+      const out = run(seq, 0, 60)
+      expect(gap(out, 60)).toBeCloseTo(0.5, 2)
+      expect(gap(out, 78)).toBeCloseTo(0.5 / 0.78, 2)
+    })
+
+    it('the change from the written tempo to a hand, and back, is a glide', () => {
+      const seq = new Sequencer(introAndAllegro())
+      seq.play(0)
+      const speeds: number[] = []
+      run(seq, 0, 20, (t) => {
+        if (Math.abs(t - 6) < 0.013) seq.setTargetBpm(100, t)
+        if (Math.abs(t - 13) < 0.013) seq.setTempo({ written: 1.5 }, t)
+        speeds.push(seq.effectiveBpm)
+      })
+      for (let i = 1; i < speeds.length; i++) expect(Math.abs(speeds[i] - speeds[i - 1])).toBeLessThan(DEFAULT_SEQUENCER_OPTIONS.maxSlewBpmPerSec * 0.026)
+      expect(speeds[Math.round(12.9 / 0.025)]).toBeCloseTo(100, 0)
+      expect(speeds.at(-1)!).toBeCloseTo(90, 0) // one and a half times the 60 written here
+      expect(seq.targetBpm).toBeCloseTo(90, 5)
+    })
+
+    it('playing it again begins at the tempo of the beginning', () => {
+      const seq = new Sequencer(introAndAllegro())
+      seq.seekToBeat(90, 0)
+      expect(seq.currentBpm).toBeCloseTo(132, 5)
+      seq.play(0)
+      run(seq, 0, 12)
+      expect(seq.state).toBe('finished')
+      seq.resetTempo()
+      seq.play(20)
+      expect(gap(run(seq, 20, 5), 0)).toBeCloseTo(1, 2)
+    })
+
+    it('a percentage of the written tempo holds in every part', () => {
+      const seq = new Sequencer(introAndAllegro(), quick)
+      seq.setTempo({ written: 0.5 }, 0)
+      seq.play(0)
+      const out = run(seq, 0, 110)
+      expect(gap(out, 10)).toBeCloseTo(2, 2)
+      expect(gap(out, 50)).toBeCloseTo(120 / 132, 2)
+    })
+
+    it('all the time that passes is counted, however often the tempo is set', () => {
+      const seq = new Sequencer(scale(400), {}, 120)
+      seq.play(0)
+      run(seq, 0, 30, (t) => seq.setTargetBpm(118 + 4 * Math.sin(t), t - 0.0125))
+      expect(seq.elapsedPlayingSec).toBeCloseTo(30 - DEFAULT_SEQUENCER_OPTIONS.leadInSec, 1)
+      seq.pause(30.02)
+      expect(seq.elapsedPlayingSec).toBeCloseTo(30.02 - DEFAULT_SEQUENCER_OPTIONS.leadInSec, 2)
+    })
   })
 
   it('pause keeps the position; resume continues from it without replaying earlier notes', () => {

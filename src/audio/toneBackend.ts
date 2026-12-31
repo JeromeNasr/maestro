@@ -89,6 +89,10 @@ export class ToneBackend implements AudioBackend {
     this.info = { kind: 'tone', sampleRate: ctx.sampleRate, baseLatencySec: (ctx.rawContext as AudioContext).baseLatency, contextState: ctx.state }
   }
 
+  wake() {
+    if (this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined)
+  }
+
   private track<T extends Disposable>(n: T): T {
     this.nodes.push(n)
     return n

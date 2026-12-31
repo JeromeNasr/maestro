@@ -5,7 +5,7 @@ import { SECTIONS } from '@/orchestra/sections'
 import { seatAt } from '@/stage/geometry'
 import { NoteTrack } from '@/stage/noteTrack'
 import { drawMotion, drawSeats, palmToStage, place } from '@/stage/renderer'
-import { useGesture, useMix, useStudio } from './useConductingSession'
+import { useGesture, useMix, useScore } from './useConductingSession'
 
 const RING_MS = 650
 const HAND_GONE_MS = 450
@@ -20,9 +20,8 @@ export function LivingStage({ session }: { session: ConductingSession }) {
   const box = useRef<HTMLDivElement>(null)
   const seats = useRef<HTMLCanvasElement>(null)
   const motion = useRef<HTMLCanvasElement>(null)
-  const ready = useStudio(session, (s) => s.load === 'ready' ? s.composition?.id : null)
-  const score = session.loadedScore
-  const track = useMemo(() => (ready && score ? new NoteTrack(score) : null), [ready, score])
+  const score = useScore(session)
+  const track = useMemo(() => (score ? new NoteTrack(score) : null), [score])
   const mix = useMix(session, (m) => m)
   const held = useGesture(session, (g) => g.mixer.section)
   const drawBase = useRef(() => {})

@@ -20,7 +20,7 @@ interface Props {
 /** One entry of the programme. */
 export function CompositionCard({ composition: c, selected = false, onSelect }: Props) {
   const available = c.status === 'available'
-  const facts = [c.composer, c.period, c.timeSignature, c.difficulty, formatDuration(c.durationSec)]
+  const facts = [c.composer, c.period, c.meter ?? c.timeSignature, c.difficulty, formatDuration(c.durationSec)]
   return (
     <article className={`grid grid-cols-[5rem_1fr] gap-x-5 gap-y-4 rounded-md p-4 sm:grid-cols-[8rem_1fr] sm:gap-x-7 lg:grid-cols-[8rem_1fr_auto] ${selected ? 'bg-ink-700' : 'bg-ink-900'} ${available ? '' : 'opacity-80'}`} aria-label={c.title}>
       <div className={`aspect-square overflow-hidden rounded-sm ${available ? '' : 'grayscale'}`}><CompositionArt id={c.id} /></div>

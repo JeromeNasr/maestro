@@ -1,6 +1,7 @@
 import { Midi } from '@tonejs/midi'
 import { getComposition } from './compositions'
-import { addUserPiece, conductingFor, MAX_MIDI_BYTES, removeUserPiece, userCompositions, userPieceBytes, UserPieceError } from './userPiece'
+import { conductingLabel, howToConduct } from './meters'
+import { addUserPiece, MAX_MIDI_BYTES, removeUserPiece, userCompositions, userPieceBytes, UserPieceError } from './userPiece'
 
 function midiFile(name: string, build?: (m: Midi) => void, size?: number) {
   const m = new Midi()
@@ -48,7 +49,33 @@ describe('user MIDI pieces', () => {
     expect(getComposition(ids[9])).toBeUndefined()
     expect(userPieceBytes(ids[9])).toBeUndefined()
   })
-  it('maps written meters to a conducting pattern', () => {
-    expect([conductingFor(4, 4), conductingFor(3, 4), conductingFor(2, 4), conductingFor(6, 8), conductingFor(9, 8), conductingFor(12, 8), conductingFor(5, 4)]).toEqual(['4/4', '3/4', '2/4', '2/4', '3/4', '4/4', '4/4'])
+  it('says how to conduct every meter: which pattern, and how much music each beat of the hand moves', () => {
+    const how = (n: number, d: number, bpm: number) => Object.values(howToConduct({ numerator: n, denominator: d }, bpm)).join(' ')
+    // the ordinary ones
+    expect([how(4, 4, 100), how(3, 4, 100), how(2, 4, 100), how(5, 4, 100)]).toEqual(['4/4 1', '3/4 1', '2/4 1', '4/4 1'])
+    // beats of three quavers, and of a half note
+    expect([how(6, 8, 90), how(9, 8, 90), how(12, 8, 90), how(2, 2, 120), how(3, 2, 120)]).toEqual(['2/4 1.5', '3/4 1.5', '4/4 1.5', '2/4 2', '3/4 2'])
+    // too quick to show every beat: in twos, or a whole bar of three at once
+    expect([how(4, 4, 180), how(3, 4, 190), how(3, 8, 110), how(2, 4, 200), how(6, 4, 200)]).toEqual(['2/4 2', '2/4 3', '2/4 1.5', '2/4 2', '2/4 3'])
+    // too slow for one steady beat: divided
+    expect([how(4, 4, 34), how(6, 8, 45), how(2, 2, 60), how(3, 8, 50)]).toEqual(['4/4 0.5', '3/4 0.5', '4/4 1', '3/4 0.5'])
+    // whatever the file says, the hand never has to beat faster than 150 or slower than 40
+    for (let n = 1; n <= 15; n++) for (const d of [1, 2, 4, 8, 16, 32]) for (let bpm = 10; bpm <= 600; bpm += 7) {
+      const { quarters } = howToConduct({ numerator: n, denominator: d }, bpm)
+      expect(bpm / quarters, `${n}/${d} at ${bpm}`).toBeLessThanOrEqual(150)
+      expect(bpm / quarters, `${n}/${d} at ${bpm}`).toBeGreaterThanOrEqual(36)
+    }
+  })
+  it('carries that to the piece, and says it in words where the pattern is not the meter', async () => {
+    const jig = await addUserPiece(midiFile('jig.mid', (m) => { m.header.timeSignatures = [{ ticks: 0, timeSignature: [6, 8], measures: 0 }] }))
+    expect(jig).toMatchObject({ timeSignature: '2/4', meter: '6/8', beatQuarters: 1.5, conductingOptions: ['2/4'] })
+    expect(jig.description).toContain('give two beats to the bar')
+    expect(conductingLabel(jig, '2/4')).toBe('6/8, two beats a bar')
+    const waltz = await addUserPiece(midiFile('waltz.mid'))
+    expect(waltz.meter).toBeUndefined()
+    expect(waltz.beatQuarters).toBeUndefined()
+    expect(waltz.description).not.toContain('to the bar')
+    expect(conductingLabel(waltz, '3/4')).toBe('3/4')
+    expect(conductingLabel(getComposition('mozart-nachtmusik-i')!, '2/4')).toBe('2/4 (in two)')
   })
 })

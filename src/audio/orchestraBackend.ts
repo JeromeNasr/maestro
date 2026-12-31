@@ -59,6 +59,10 @@ export class OrchestraBackend implements AudioBackend {
     if (this.lastInit === 'ok') this.replay()
   }
 
+  wake() {
+    this.active.wake?.()
+  }
+
   /** Re-apply the last mixer/dynamics state to the new backend. */
   private replay() {
     for (const [s, g] of this.sectionGain) this.active.setSectionGain(s, g, 0)
@@ -66,10 +70,10 @@ export class OrchestraBackend implements AudioBackend {
     if (this.master !== null) this.active.setMasterGain(this.master, 0)
   }
 
-  async prepare(instruments: InstrumentId[], onProgress?: (p: LoadProgress) => void) {
+  async prepare(instruments: InstrumentId[], onProgress?: (p: LoadProgress) => void, signal?: AbortSignal) {
     if (!this.active.prepare) return
     try {
-      await this.active.prepare(instruments, onProgress)
+      await this.active.prepare(instruments, onProgress, signal)
     } catch (e) {
       if (this.usingFallback) throw e
       await this.fallback(e instanceof Error ? e.message : 'The sample library failed to load.')

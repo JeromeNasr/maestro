@@ -1,3 +1,4 @@
+import { barsOf } from './bars'
 import { instrumentInfo, type InstrumentId } from './instruments'
 import type { Score, ScoreNote, TempoMark } from './score'
 
@@ -30,6 +31,7 @@ const fit = (midi: number, id: InstrumentId): number => {
   while (m > hi) m -= 12
   return m
 }
+const lengthOf = (notes: readonly ScoreNote[]) => notes.reduce((t, n) => Math.max(t, n.startBeat + n.durationBeats), 0)
 const tuned = (n: ScoreNote) => !n.kit && n.section !== 'percussion'
 const mod = (a: number, b: number) => ((a % b) + b) % b
 
@@ -78,11 +80,13 @@ function upsideDown(s: Score): Score {
 }
 
 function backwards(s: Score): Score {
-  const end = Math.ceil(s.totalBeats / s.beatsPerBar - 1e-6) * s.beatsPerBar
+  const bars = barsOf(s)
+  const end = bars[bars.length - 1].start + bars[bars.length - 1].length // on a bar line, so the bars turn round with the music
   const notes = s.notes.map((n) => ({ ...n, startBeat: Math.max(0, end - n.startBeat - n.durationBeats) })).sort((a, b) => a.startBeat - b.startBeat)
   const marks = s.tempoMap.filter((m) => m.beat < end)
   const tempoMap: TempoMark[] = marks.map((m, i) => ({ beat: end - (marks[i + 1]?.beat ?? end), bpm: m.bpm })).reverse()
-  return { ...s, notes, tempoMap: tempoMap.length ? tempoMap : s.tempoMap, totalBeats: Math.max(...notes.map((n) => n.startBeat + n.durationBeats), 0) }
+  const meters = s.meters.map((m, i) => ({ ...m, beat: Math.max(0, end - (s.meters[i + 1]?.beat ?? end)) })).reverse()
+  return { ...s, notes, meters, upbeat: 0, tempoMap: tempoMap.length ? tempoMap : s.tempoMap, totalBeats: lengthOf(notes) }
 }
 
 function mood(s: Score): Score {
@@ -102,7 +106,7 @@ function swing(s: Score): Score {
     const startBeat = swingBeat(n.startBeat)
     return { ...n, startBeat, durationBeats: Math.max(0.05, swingBeat(n.startBeat + n.durationBeats) - startBeat) }
   })
-  return { ...s, notes, totalBeats: Math.max(...notes.map((n) => n.startBeat + n.durationBeats), 0) }
+  return { ...s, notes, totalBeats: lengthOf(notes) }
 }
 
 /** Give notes to other players. Two players landing on the same note at the same moment sound it once. */

@@ -1,24 +1,22 @@
 import { useEffect } from 'react'
 import type { ConductingSession } from '@/conducting/conductingSession'
+import { freeKey, takeKey } from '@/lib/keys'
 import { useAudio } from './useConductingSession'
 
 /**
  * Always-visible pause/resume and stop while a piece is playing or paused (fixed to the bottom of the screen, so it is
- * reachable while standing back from the laptop). Also binds Space (pause/resume) and Esc (stop) — except when a form
- * control has focus, where Space keeps its normal meaning.
+ * reachable while standing back from the laptop). Also binds Space (pause/resume) and Esc (stop). A control reached with the
+ * Tab key keeps its own Space (see lib/keys.ts).
  */
 export function EmergencyBar({ session }: { session: ConductingSession }) {
   const transport = useAudio(session, (a) => a.transport)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null
-      const typing = el && (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(el.tagName) || el.isContentEditable)
-      if (e.key === 'Escape') {
-        session.stop()
-      } else if ((e.key === ' ' || e.code === 'Space') && !typing) {
-        e.preventDefault()
+      if (e.key === 'Escape') session.stop()
+      else if (e.key === ' ' && (session.transport === 'playing' || session.transport === 'paused') && freeKey(e)) {
+        takeKey(e)
         if (session.transport === 'playing') session.pause()
-        else if (session.transport === 'paused') session.resume()
+        else session.resume()
       }
     }
     window.addEventListener('keydown', onKey)

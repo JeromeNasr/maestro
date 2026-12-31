@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { freeKey, takeKey } from '@/lib/keys'
 import { MAJOR_STEPS, midiToHz, noteName } from '@/lib/notes'
 
 const START = 60 // Do4
@@ -34,11 +35,10 @@ export function SolfegeKeys() {
   }, [])
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
-      const t = e.target as HTMLElement | null
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
       const i = KEYS.indexOf(e.key.toLowerCase())
-      if (i >= 0) play(i)
+      if (i < 0 || !freeKey(e)) return
+      takeKey(e)
+      play(i)
     }
     window.addEventListener('keydown', down)
     return () => window.removeEventListener('keydown', down)

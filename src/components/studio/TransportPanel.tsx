@@ -4,6 +4,7 @@ import { expressionMode } from '@/audio/expression'
 import type { ConductingSession } from '@/conducting/conductingSession'
 import { useStore } from '@/lib/store'
 import { Audience } from './Audience'
+import { LoadingOrchestra } from './LoadingOrchestra'
 import { useAudio, useStudio } from './useConductingSession'
 
 const STATUS_TEXT = {
@@ -15,12 +16,11 @@ const STATUS_TEXT = {
 
 export function TransportPanel({ session, all = true }: { session: ConductingSession; all?: boolean }) {
   const expressive = useStore(expressionMode)
-  const a = useAudio(session, (x) => ({ transport: x.transport, status: x.status, error: x.error, backend: x.backend, late: x.lateNotes, atReference: x.targetBpm === (x.loaded?.referenceBpm ?? null) }))
-  const samples = useAudio(session, (x) => x.samples)
-  const st = useStudio(session, (s) => ({ load: s.load, loadError: s.loadError, follow: s.tempoMode === 'follow', encoreSec: s.encoreSec, encore: s.encore }))
+  const a = useAudio(session, (x) => ({ transport: x.transport, status: x.status, error: x.error, backend: x.backend, late: x.lateNotes, asWritten: x.asWritten }))
+  const st = useStudio(session, (s) => ({ load: s.load, loadError: s.loadError, follow: s.tempoMode === 'follow', encoreSec: s.encoreSec, encore: s.encore, starting: s.starting }))
   const { transport, status } = a
   const idle = transport === 'stopped' || transport === 'finished'
-  const canStart = st.load === 'ready' && idle && status !== 'initializing' && samples.state !== 'loading'
+  const canStart = st.load === 'ready' && idle && !st.starting
   const facts = [a.backend?.sampleRate ? `${(a.backend.sampleRate / 1000).toFixed(1)} kHz` : '', a.backend?.baseLatencySec !== undefined ? `${Math.round(a.backend.baseLatencySec * 1000)} ms latency` : ''].filter(Boolean).join(', ')
 
   return (
@@ -34,24 +34,15 @@ export function TransportPanel({ session, all = true }: { session: ConductingSes
         ) : (
           <button className="btn btn-gold min-w-[7rem]" disabled={!canStart} onClick={() => void session.start()}>{transport === 'finished' ? 'Play again' : 'Start'}</button>
         )}
-        <button className="btn btn-ghost" disabled={idle} onClick={() => session.stop()}>Stop</button>
+        <button className="btn btn-ghost" disabled={idle && !st.starting} onClick={() => session.stop()}>Stop</button>
         {all && status !== 'ready' && <button className="btn btn-ghost" disabled={status === 'initializing'} title="Lets a hand cue start the music later" onClick={() => void session.enableAudio()}>Enable audio</button>}
         {st.encoreSec !== null && <button className="btn btn-ghost" disabled={!canStart} title="The orchestra repeats your last performance, with every change of speed and loudness you gave" onClick={() => void session.playEncore()}>Encore: hear yourself conduct</button>}
-        {all && <button className="btn btn-ghost ml-auto" disabled={transport === 'stopped' && a.atReference && st.follow} onClick={() => session.reset()} title="Stop, and return tempo, mix and conducting state to their defaults">Reset</button>}
+        {all && <button className="btn btn-ghost ml-auto" disabled={transport === 'stopped' && a.asWritten && st.follow} onClick={() => session.reset()} title="Stop, and return tempo, mix and conducting state to their defaults">Reset</button>}
       </div>
       <Position session={session} />
 
       {st.encore && <p role="status" className="mt-3 text-sm font-medium text-gold" data-testid="encore-status">Encore. This is your last performance, played as you conducted it. Your hands are not changing anything now.</p>}
-      {samples.state === 'loading' && (
-        <div role="status" className="mt-3 text-sm text-ivory-dim" data-testid="samples-loading">
-          Loading the orchestra{samples.current ? `: ${samples.current}` : '…'}
-          {samples.total > 0 && (
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-600" role="progressbar" aria-label="Loading orchestral samples" aria-valuemin={0} aria-valuemax={samples.total} aria-valuenow={samples.loaded}>
-              <div className="bar h-full w-full bg-gold" style={{ transform: `scaleX(${samples.loaded / samples.total})` }} />
-            </div>
-          )}
-        </div>
-      )}
+      <LoadingOrchestra session={session} className="mt-3" />
       {status === 'error' && a.error && <p role="alert" className="mt-3 text-sm text-gold-soft">{a.error}</p>}
       {a.late > 0 && <p role="status" className="mt-3 text-sm text-gold-soft" data-testid="late-notes">{a.late} note{a.late === 1 ? ' was' : 's were'} skipped because the browser was too busy. Close other tabs, or choose Lite at the bottom of this page.</p>}
       {st.load === 'loading' && <p role="status" className="mt-3 text-sm text-ivory-dim">Loading the score…</p>}
@@ -89,7 +80,7 @@ function Position({ session }: { session: ConductingSession }) {
   }, [session])
   return (
     <div className="mt-4 flex items-center gap-4 text-sm tabular-nums text-ivory-dim" data-testid="position" data-bar={p.bar} data-beat={p.beat}>
-      <span className="w-28 shrink-0">{p.total === null ? '' : `Bar ${p.bar}, beat ${p.beat}`}</span>
+      <span className="w-28 shrink-0">{p.total === null ? '' : p.bar === 0 ? 'Upbeat' : `Bar ${p.bar}, beat ${p.beat}`}</span>
       <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-ink-600" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.pct} aria-label="Progress through the piece">
         <div ref={bar} className="bar h-full w-full bg-gold" style={{ transform: 'scaleX(0)' }} />
       </div>

@@ -1,3 +1,4 @@
+import { barIndexAt, barsOf } from './bars'
 import { mapBpmAt, type Score, type TempoMark } from './score'
 import { createPersistentStore } from '@/lib/store'
 
@@ -32,36 +33,31 @@ export const DEFAULT_EXPRESSION: ExpressionOptions = { phraseBars: 4, swell: 0.0
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0.04, v))
 
-/** Position inside the phrase (0..1) for a beat. */
-function phrasePos(beat: number, beatsPerBar: number, phraseBars: number): number {
-  const len = beatsPerBar * phraseBars
-  return (beat % len) / len
-}
-
 export function shapeExpression(score: Score, mode: ExpressionMode, o: ExpressionOptions = DEFAULT_EXPRESSION): Score {
   if (mode === 'off' || score.totalBeats <= 0) return score
-  const bpb = score.beatsPerBar
-  const phraseLen = bpb * o.phraseBars
-  if (phraseLen < 4) return score
+  const bars = barsOf(score)
+  /** Which bar a beat is in (0 = the first whole one, −1 = the upbeat) and how far into it. */
+  const place = (beat: number) => {
+    const i = barIndexAt(bars, beat)
+    return { bar: bars[i], index: bars[i].number - 1, into: Math.max(0, beat - bars[i].start) }
+  }
 
   const notes = score.notes.map((n) => {
     if (n.kit) return n // drum hits keep their written strength
-    const p = phrasePos(n.startBeat, bpb, o.phraseBars)
+    const { bar, index, into } = place(n.startBeat)
+    const p = index < 0 ? 0 : ((index % o.phraseBars) + into / bar.length) / o.phraseBars // place in the phrase, 0…1
     const swell = o.swell * Math.sin(Math.PI * Math.min(1, p * 1.15)) - o.swell * 0.35 // soft start, fullest mid-phrase, a little under at the end
-    const inBar = ((n.startBeat % bpb) + bpb) % bpb
-    const accent = inBar < 0.01 ? o.accent : bpb === 4 && Math.abs(inBar - 2) < 0.01 ? o.accent * 0.4 : 0
-    return { ...n, velocity: clamp01(n.velocity + swell + accent) }
+    const strong = index >= 0 && into < 0.01
+    const half = index >= 0 && bar.length / bar.beat === 4 && Math.abs(into - bar.length / 2) < 0.01
+    return { ...n, velocity: clamp01(n.velocity + swell + (strong ? o.accent : half ? o.accent * 0.4 : 0)) }
   })
 
-  // tempo map: the composer's own marks, scaled by a slowing factor sampled every half beat across each phrase's last bar
-  const lastPhraseStart = Math.floor((score.totalBeats - 0.001) / phraseLen) * phraseLen
+  // tempo map: the composer's own marks, scaled by a slowing factor sampled every half beat across the last bar of each phrase
+  const lastBar = place(score.totalBeats - 0.001).index
   const factorAt = (beat: number): number => {
-    const finalPhrase = beat >= lastPhraseStart
-    const into = beat - (Math.floor(beat / phraseLen) * phraseLen + (phraseLen - bpb)) // beats into the phrase's last bar
-    if (into < 0) return 1
-    const x = Math.min(1, into / bpb)
-    const depth = finalPhrase ? o.finalRit : o.rit
-    return 1 - depth * x * x
+    const { bar, index, into } = place(beat)
+    if (index !== lastBar && (index < 0 || index % o.phraseBars !== o.phraseBars - 1)) return 1
+    return 1 - (index === lastBar ? o.finalRit : o.rit) * Math.min(1, into / bar.length) ** 2
   }
   const step = 0.5
   const marks: TempoMark[] = []

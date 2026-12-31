@@ -1,7 +1,8 @@
+import { mainMeter } from '@/audio/bars'
 import { nominalDurationSec, type Score } from '@/audio/score'
-import type { TimeSignature } from '@/config/gestureConfig'
 import { createStore } from '@/lib/store'
 import type { LoopNote } from '@/air/loop'
+import { beatsInWords, howToConduct } from './meters'
 import type { Composition } from './types'
 
 /**
@@ -11,20 +12,14 @@ import type { Composition } from './types'
 export const USER_PREFIX = 'user-'
 export const MAX_MIDI_BYTES = 2 * 1024 * 1024
 export const MAX_NOTES = 60_000
+/** One broken byte can put a note days away from the one before it. */
+export const MAX_HOURS = 6
 
 export const userCompositions = createStore<Composition[]>([])
 const bytes = new Map<string, ArrayBuffer>()
 
 export const isUserPiece = (id: string) => id.startsWith(USER_PREFIX)
 export const userPieceBytes = (id: string) => bytes.get(id)
-
-/** The conducting pattern that fits a written meter (6/8 is conducted in two, 9/8 in three, 12/8 in four). */
-export function conductingFor(numerator: number, denominator: number): TimeSignature {
-  if (denominator === 8) return numerator === 9 ? '3/4' : numerator === 12 ? '4/4' : '2/4'
-  if (numerator === 2) return '2/4'
-  if (numerator === 3) return '3/4'
-  return '4/4'
-}
 
 const titleOf = (fileName: string) => fileName.replace(/\.(mid|midi)$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'My piece'
 
@@ -42,15 +37,19 @@ export async function addUserPiece(file: Pick<File, 'name' | 'size' | 'arrayBuff
   } catch (e) {
     throw new UserPieceError(e instanceof MidiParseError ? e.message : 'That file could not be read as MIDI.')
   }
-  if (score.notes.length === 0) throw new UserPieceError('That MIDI file has no notes in it.')
   if (score.notes.length > MAX_NOTES) throw new UserPieceError(`That piece has ${score.notes.length.toLocaleString()} notes; MAESTRO handles up to ${MAX_NOTES.toLocaleString()}.`)
-  const m = score.meters[0] ?? { numerator: 4, denominator: 4 }
-  const ts = conductingFor(m.numerator, m.denominator)
+  const hours = nominalDurationSec(score) / 3600
+  if (hours > MAX_HOURS) throw new UserPieceError(`That piece would last ${Math.round(hours).toLocaleString()} hours. The file is probably damaged.`)
+  const m = mainMeter(score)
+  const written = `${m.numerator}/${m.denominator}`
+  const { pattern, quarters } = howToConduct(m, score.referenceBpm)
+  const plain = pattern === written && quarters === 1
+  const beats = plain ? null : beatsInWords({ meter: written, beatQuarters: quarters })
   const c: Composition = {
     id: register(data), title: titleOf(file.name), composer: 'Your file', period: 'Contemporary', durationSec: Math.round(nominalDurationSec(score)),
-    timeSignature: ts, difficulty: 'Intermediate',
-    description: `Loaded from your device (${score.notes.length.toLocaleString()} notes, ${score.tracks.length} track${score.tracks.length === 1 ? '' : 's'}, about ${Math.round(score.referenceBpm)} BPM). It stays in this tab and is never uploaded.`,
-    status: 'available', conductingOptions: [ts], midiUrl: 'user:file',
+    timeSignature: pattern, difficulty: 'Intermediate',
+    description: `Loaded from your device (${score.notes.length.toLocaleString()} notes, ${score.tracks.length} track${score.tracks.length === 1 ? '' : 's'}, about ${Math.round(score.referenceBpm / quarters)} beats a minute).${beats ? ` It is written in ${written}: give ${beats} to the bar.` : ''} It stays in this tab and is never uploaded.`,
+    status: 'available', conductingOptions: [pattern], midiUrl: 'user:file', ...(plain ? {} : { meter: written, beatQuarters: quarters }),
     midiLicense: { license: 'Your own file', source: 'Loaded from your device; not stored and not uploaded.', notes: 'Make sure you may use the file you load. MAESTRO does not check its licence.' },
     art: { hue: 'ivory', motif: 'staff' },
   }

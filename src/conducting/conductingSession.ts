@@ -7,7 +7,7 @@ import { shapeExpression, expressionMode, type ExpressionMode } from '@/audio/ex
 import { applyTwist, twistInfo, type TwistId } from '@/audio/twist'
 import { isUserPiece, userPieceBytes } from '@/library/userPiece'
 import type { Score, ScoreTrack } from '@/audio/score'
-import type { SequencerOptions } from '@/audio/sequencer'
+import type { SequencerOptions, TempoGoal } from '@/audio/sequencer'
 import type { GestureConfig, TimeSignature } from '@/config/gestureConfig'
 import type { CueKind, GestureSnapshot, RejectReason } from '@/gesture/types'
 import { createStore, type Store } from '@/lib/store'
@@ -61,7 +61,13 @@ export interface StudioSnapshot {
   load: 'idle' | 'loading' | 'ready' | 'error'
   loadError: string | null
   tracks: ScoreTrack[]
+  /** Changes with every score that is put on the stands: another piece, a twist, an encore. */
+  scoreSeq: number
+  /** Start was pressed and the orchestra is still loading. */
+  starting: boolean
   timeSignature: TimeSignature
+  /** Quarter notes the music moves with each beat of the hand (tempi in the audio engine are quarter notes a minute). */
+  quartersPerBeat: number
   /** The joke being played on the score (see audio/twist.ts). */
   twist: TwistId
   tempoMode: TempoMode
@@ -98,6 +104,8 @@ const defaultFetchScore = async (c: Composition): Promise<Score> => {
   if (!res.ok) throw new Error(`Could not load ${c.midiUrl} (HTTP ${res.status}).`)
   return parseMidi(await res.arrayBuffer(), { title: c.title, overrides: c.sectionOverrides })
 }
+
+const perBeat = (c: Composition, pattern: TimeSignature) => (c.beatQuarters ?? 1) * quartersPerBeat(c.timeSignature, pattern)
 
 /**
  * One conducting performance end to end:
@@ -141,7 +149,8 @@ export class ConductingSession {
   private beatSeq = 0
   private rejectSeq = 0
   private unsubs: (() => void)[] = []
-  private starting = false
+  /** The start that is waiting for its instruments. Stop, another piece or leaving the page take it back. */
+  private pending: object | null = null
 
   constructor(private deps: ConductingSessionDeps) {
     this.vision = new VisionSession({ createDetector: deps.createDetector, camera: deps.camera, scheduler: deps.scheduler, now: deps.now, getConfig: deps.getConfig, doc: deps.doc })
@@ -149,13 +158,13 @@ export class ConductingSession {
     const saved = getComposition(selectedCompositionId.get())
     const first = (saved?.status === 'available' ? saved : getComposition(DEFAULT_COMPOSITION_ID)) ?? null
     this.store = createStore<StudioSnapshot>({
-      composition: first, load: 'idle', loadError: null, tracks: [], timeSignature: first?.timeSignature ?? '4/4', twist: 'none', tempoMode: 'follow', fixedTempoPct: 100,
+      composition: first, load: 'idle', loadError: null, tracks: [], scoreSeq: 0, starting: false, timeSignature: first?.timeSignature ?? '4/4', quartersPerBeat: first ? perBeat(first, first.timeSignature) : 1, twist: 'none', tempoMode: 'follow', fixedTempoPct: 100,
       lastBeat: null, lastReject: null, notice: null, summary: null, summaryNote: null, encoreSec: null, encore: false, demo: DEFAULT_DEMO,
     })
     this.audioStore = createStore<AudioSnapshot>(new AudioEngine({ createBackend: deps.createBackend }).snapshot)
     this.bridge = new ConductorBridge(
       {
-        setTargetBpm: (b) => this.conductTempo(b),
+        setTargetBpm: (bpm) => this.conductTempo({ bpm }),
         setDynamicsLevel: (l) => this.conductLevel(l),
         // The hand-held fader writes to the SAME mixer the on-screen sliders use, so both always agree.
         setSectionVolume: (s, v) => {
@@ -165,7 +174,7 @@ export class ConductingSession {
         },
       },
       { state: () => this.audio?.snapshot.transport ?? 'stopped', start: () => void this.start(true), pause: () => this.pause(), resume: () => this.resume(), stop: () => this.stop() },
-      { quartersPerBeat: () => this.quartersPerBeat(), tempoMode: () => this.store.get().tempoMode, onCue: (cue, applied) => this.onCue(cue, applied) },
+      { quartersPerBeat: () => this.store.get().quartersPerBeat, tempoMode: () => this.store.get().tempoMode, onCue: (cue, applied) => this.onCue(cue, applied) },
     )
   }
 
@@ -225,6 +234,7 @@ export class ConductingSession {
     if (!this.active) return
     this.active = false
     this.loadToken++
+    this.setPending(null)
     if (this.recorder.active) this.finishRecording(false)
     this.endEncore()
     this.unsubs.splice(0).forEach((u) => u())
@@ -241,7 +251,7 @@ export class ConductingSession {
   async selectComposition(id: string): Promise<boolean> {
     const c = getComposition(id)
     if (!c || c.status !== 'available') return false
-    if (this.transport === 'playing' || this.transport === 'paused') this.stop()
+    this.stop()
     const token = ++this.loadToken
     this.take = null
     this.wishes.close()
@@ -251,10 +261,10 @@ export class ConductingSession {
       if (token !== this.loadToken || !this.active) return false
       this.rawScore = score
       this.reshape()
-      this.patch({ load: 'ready', timeSignature: c.timeSignature })
+      this.patch({ load: 'ready', timeSignature: c.timeSignature, quartersPerBeat: perBeat(c, c.timeSignature) })
       this.gesture.setTimeSignature(c.timeSignature)
+      this.vision.setDemoTimeSignature(c.timeSignature)
       this.gesture.reset()
-      this.applyFixedTempo()
       return true
     } catch (e) {
       if (token !== this.loadToken) return false
@@ -267,7 +277,7 @@ export class ConductingSession {
   setTimeSignature(ts: TimeSignature) {
     const c = this.store.get().composition
     if (!c || !c.conductingOptions.includes(ts) || this.transport === 'playing') return
-    this.patch({ timeSignature: ts })
+    this.patch({ timeSignature: ts, quartersPerBeat: perBeat(c, ts) })
     this.gesture.setTimeSignature(ts)
     this.vision.setDemoTimeSignature(ts)
   }
@@ -282,7 +292,7 @@ export class ConductingSession {
   }
   private applyFixedTempo() {
     const s = this.store.get()
-    if (s.tempoMode === 'fixed' && this.score) this.conductTempo((this.score.referenceBpm * s.fixedTempoPct) / 100)
+    if (s.tempoMode === 'fixed') this.conductTempo({ written: s.fixedTempoPct / 100 })
   }
 
   // ───────────── transport ─────────────
@@ -290,34 +300,37 @@ export class ConductingSession {
   /** Start (or restart) the piece. Must be called from a user gesture the first time (it initialises audio). */
   async start(fromCue = false, take: Take | null = null): Promise<boolean> {
     const audio = this.audio
-    if (!audio || this.starting || !this.score || this.store.get().load !== 'ready') return false
+    if (!audio || this.pending || !this.score || this.store.get().load !== 'ready') return false
     if (fromCue && !audio.ready) {
       this.notify('Audio is not enabled yet. Press Enable audio (or Start) once — browsers require a click.')
       return false
     }
-    this.starting = true
+    const mine = {}
+    this.setPending(mine)
+    const wanted = () => this.pending === mine && audio === this.audio && (!take || this.score === take.score)
     try {
       if (this.transport !== 'playing' && this.transport !== 'paused') {
         if (take) {
-          if (this.score !== take.score) audio.load(take.score)
-          this.score = take.score
+          if (this.score !== take.score) this.putOnStands(take.score)
           this.shapedWith = take.shapedWith
           this.twistedWith = null
-          this.patch({ tracks: take.score.tracks })
         } else if (this.shapedWith !== expressionMode.get() || this.twistedWith !== this.store.get().twist || this.twistedWith === 'chairs') this.reshape()
       }
       await audio.init()
-      if (!this.active || audio !== this.audio) return false
-      if (audio.snapshot.status !== 'ready') return false
-      if (!(await audio.prepare())) return false
-      if (!this.active || audio !== this.audio) return false
+      // (preparing also ends without success when a twist or the expression changed the score meanwhile: then that one's orchestra is needed)
+      let ready = false
+      while (!ready) {
+        if (!wanted() || audio.snapshot.status !== 'ready') return false
+        ready = await audio.prepare()
+      }
+      if (!wanted()) return false
       if (this.transport === 'playing') return true
       this.gesture.reset()
       this.gesture.setTimeSignature(this.store.get().timeSignature)
       audio.resetTempo()
       if (take) {
         this.mixBefore = this.mixer.state
-        this.player = new TakePlayer(take, { bpm: (b) => audio.setTargetBpm(b), level: (l) => audio.setDynamicsLevel(l), mix: (m) => this.mixer.store.set(m) })
+        this.player = new TakePlayer(take, { tempo: (t) => audio.setTempo(t), level: (l) => audio.setDynamicsLevel(l), mix: (m) => this.mixer.store.set(m) })
         this.player.begin()
         this.patch({ encore: true, summary: null, summaryNote: null, notice: null, lastBeat: null, lastReject: null })
         const ok = audio.play()
@@ -326,9 +339,9 @@ export class ConductingSession {
       }
       this.applyFixedTempo()
       this.patch({ summary: null, summaryNote: null, notice: null, lastBeat: null, lastReject: null })
-      this.takes.begin(this.score, this.shapedWith, { bpm: audio.snapshot.targetBpm ?? this.score.referenceBpm, level: audio.snapshot.dynamicsLevel, mix: this.mixer.state })
+      this.takes.begin(this.score, this.shapedWith, { tempo: audio.tempo, level: audio.snapshot.dynamicsLevel, mix: this.mixer.state })
       const c = this.store.get().composition!
-      this.recorder.begin({ compositionId: c.id, compositionTitle: this.titleWithTwist(c.title), timeSignature: this.store.get().timeSignature, referenceBpm: this.score.referenceBpm, startedAt: (this.deps.clock ?? (() => new Date()))() })
+      this.recorder.begin({ compositionId: c.id, compositionTitle: this.titleWithTwist(c.title), timeSignature: this.store.get().timeSignature, referenceBpm: this.score.referenceBpm, writtenBpm: this.score.referenceBpm / this.store.get().quartersPerBeat, startedAt: (this.deps.clock ?? (() => new Date()))() })
       const ok = audio.play()
       if (!ok) {
         this.recorder.finish({ playingSec: 0, completed: false })
@@ -336,8 +349,12 @@ export class ConductingSession {
       }
       return ok
     } finally {
-      this.starting = false
+      if (this.pending === mine) this.setPending(null)
     }
+  }
+  private setPending(p: object | null) {
+    this.pending = p
+    if (this.store.get().starting !== (p !== null)) this.patch({ starting: p !== null })
   }
 
   /** The orchestra plays the last performance again exactly as it was conducted. */
@@ -373,10 +390,10 @@ export class ConductingSession {
   }
 
   // Every instruction the conductor gives goes through these two, so a performance can be repeated from them.
-  private conductTempo(bpm: number) {
+  private conductTempo(tempo: TempoGoal) {
     if (this.player || !this.audio) return
-    this.audio.setTargetBpm(bpm)
-    if (this.takes.active) this.takes.add({ pos: this.audio.livePosition, bpm })
+    this.audio.setTempo(tempo)
+    if (this.takes.active) this.takes.add({ pos: this.audio.livePosition, tempo })
   }
   private conductLevel(level: number) {
     if (this.player || !this.audio) return
@@ -402,8 +419,9 @@ export class ConductingSession {
     if (this.transport !== 'paused') return
     this.audio?.resume()
   }
-  /** Immediate stop; records the performance if it was long enough. */
+  /** Immediate stop, also of a start that is still loading; records the performance if it was long enough. */
   stop() {
+    this.setPending(null)
     const audio = this.audio
     if (!audio) return
     const t = this.transport
@@ -458,11 +476,6 @@ export class ConductingSession {
 
   // ───────────── internals ─────────────
 
-  private quartersPerBeat(): number {
-    const c = this.store.get().composition
-    return c ? quartersPerBeat(c.timeSignature, this.store.get().timeSignature) : 1
-  }
-
   /** The score being played (with expressive shaping), for the score view. */
   get loadedScore(): Score | null {
     return this.score
@@ -477,7 +490,7 @@ export class ConductingSession {
 
   /** Play a joke on the score. Only while the music is stopped. */
   setTwist(twist: TwistId) {
-    if (this.transport === 'playing' || this.transport === 'paused' || this.starting) return
+    if (this.transport === 'playing' || this.transport === 'paused') return
     this.patch({ twist })
     this.reshape()
   }
@@ -490,10 +503,13 @@ export class ConductingSession {
     if (!this.rawScore) return
     this.shapedWith = expressionMode.get()
     this.twistedWith = this.store.get().twist
-    this.score = shapeExpression(applyTwist(this.rawScore, this.twistedWith, ++this.shuffles), this.shapedWith)
-    this.patch({ tracks: this.score.tracks })
-    this.audio?.load(this.score)
+    this.putOnStands(shapeExpression(applyTwist(this.rawScore, this.twistedWith, ++this.shuffles), this.shapedWith))
     this.applyFixedTempo()
+  }
+  private putOnStands(score: Score) {
+    this.score = score
+    this.audio?.load(score)
+    this.patch({ tracks: score.tracks, scoreSeq: this.store.get().scoreSeq + 1 })
   }
 
   /**
@@ -503,7 +519,7 @@ export class ConductingSession {
   tapBeat(nowMs: number = performance.now()): number | null {
     const bpm = this.tapper.tap(nowMs)
     this.taps.set((s) => ({ bpm, count: s.count + 1 }))
-    if (bpm !== null && this.store.get().tempoMode === 'follow') this.conductTempo(bpm * this.quartersPerBeat())
+    if (bpm !== null && this.store.get().tempoMode === 'follow') this.conductTempo({ bpm: bpm * this.store.get().quartersPerBeat })
     return bpm
   }
 

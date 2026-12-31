@@ -1,15 +1,16 @@
 import type { ExpressionMode } from '@/audio/expression'
 import type { MixerState } from '@/audio/mixer'
 import type { Score } from '@/audio/score'
+import type { TempoGoal } from '@/audio/sequencer'
 
 /** One thing the conductor changed, at the place in the music where it happened. */
-interface Change { pos: number; bpm?: number; level?: number; mix?: MixerState }
+interface Change { pos: number; tempo?: TempoGoal; level?: number; mix?: MixerState }
 
 /** A performance as it was conducted: not a sound recording but the conductor's own instructions, so the orchestra can play it again. */
 export interface Take {
   score: Score
   shapedWith: ExpressionMode
-  start: { bpm: number; level: number; mix: MixerState }
+  start: { tempo: TempoGoal; level: number; mix: MixerState }
   changes: readonly Change[]
   seconds: number
 }
@@ -37,12 +38,12 @@ export class TakeRecorder {
 /** Gives the instructions back at the same places in the score. */
 export class TakePlayer {
   private i = 0
-  constructor(readonly take: Take, private out: { bpm(b: number): void; level(l: number): void; mix(m: MixerState): void }) {}
+  constructor(readonly take: Take, private out: { tempo(t: TempoGoal): void; level(l: number): void; mix(m: MixerState): void }) {}
 
   begin() {
     this.i = 0
     this.out.mix(this.take.start.mix)
-    this.out.bpm(this.take.start.bpm)
+    this.out.tempo(this.take.start.tempo)
     this.out.level(this.take.start.level)
   }
   /** The music has reached `pos` (beats): apply everything that had been asked for by then. */
@@ -50,7 +51,7 @@ export class TakePlayer {
     const c = this.take.changes
     while (this.i < c.length && c[this.i].pos <= pos) {
       const x = c[this.i++]
-      if (x.bpm !== undefined) this.out.bpm(x.bpm)
+      if (x.tempo) this.out.tempo(x.tempo)
       if (x.level !== undefined) this.out.level(x.level)
       if (x.mix) this.out.mix(x.mix)
     }

@@ -5,11 +5,15 @@ import { LESSONS } from '@/academy/lessons'
 import { clearHistory, deleteRecord, exportHistoryJson, historyStore } from '@/analytics/historyStore'
 import { formatSeconds, pct, sourceLabel, summarise } from '@/analytics/metrics'
 import type { SessionRecord } from '@/analytics/types'
+import { writtenBpm } from '@/analytics/writtenBpm'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { PosterButton } from '@/components/ui/PosterButton'
 import { StatusTag } from '@/components/ui/StatusTag'
 import { DYNAMIC_MARKS } from '@/gesture/dynamicsMapper'
 import { useStore } from '@/lib/store'
+
+/** The pattern the hand beat. It need not be the written meter: a 6/8 is conducted in two. */
+const IN_WORDS: Record<SessionRecord['timeSignature'], string> = { '2/4': 'two', '3/4': 'three', '4/4': 'four' }
 
 function TempoChart({ record }: { record: SessionRecord }) {
   const s = record.tempo.series
@@ -18,14 +22,15 @@ function TempoChart({ record }: { record: SessionRecord }) {
   const H = 110
   const maxT = Math.max(...s.map((p) => p[0]), 1)
   const bpms = s.map((p) => p[1])
-  const lo = Math.min(...bpms, record.referenceBpm) - 5
-  const hi = Math.max(...bpms, record.referenceBpm) + 5
+  const written = writtenBpm(record)
+  const lo = Math.min(...bpms, written) - 5
+  const hi = Math.max(...bpms, written) + 5
   const x = (t: number) => 8 + (t / maxT) * (W - 16)
   const y = (b: number) => H - 8 - ((b - lo) / (hi - lo)) * (H - 16)
   return (
     <figure>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-32 w-full" role="img" aria-label="Conducted tempo over the performance">
-        <line x1="8" x2={W - 8} y1={y(record.referenceBpm)} y2={y(record.referenceBpm)} stroke="#ff8a6b" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />
+        <line x1="8" x2={W - 8} y1={y(written)} y2={y(written)} stroke="#ff8a6b" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />
         <polyline fill="none" stroke="#ffc83d" strokeWidth="2.5" vectorEffect="non-scaling-stroke" points={s.map((p) => `${x(p[0])},${y(p[1])}`).join(' ')} />
       </svg>
       <figcaption className="text-xs text-ivory-mute">Your conducted tempo (yellow) and the written tempo (dashed), {Math.round(lo + 5)}–{Math.round(hi - 5)} BPM</figcaption>
@@ -109,7 +114,7 @@ export function Analytics() {
                 <div>
                   <h2 className="text-2xl">{selected.compositionTitle}</h2>
                   <p className="text-sm text-ivory-dim">
-                    {new Date(selected.startedAt).toLocaleString()}, conducted in {selected.timeSignature}, {selected.completed ? 'played to the end' : 'stopped early'}, {sourceLabel(selected.source)}
+                    {new Date(selected.startedAt).toLocaleString()}, conducted in {IN_WORDS[selected.timeSignature]}, {selected.completed ? 'played to the end' : 'stopped early'}, {sourceLabel(selected.source)}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">{selected.source === 'demo' && <StatusTag kind="demo">Synthetic conductor</StatusTag>}<PosterButton record={selected} /></div>
@@ -117,7 +122,7 @@ export function Analytics() {
               <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <MetricCard label="Duration played" value={formatSeconds(selected.playingSec)} kind="measured" note="Audio clock; pauses excluded." />
                 <MetricCard label="Beats detected" value={selected.source === 'none' ? null : selected.beats.accepted} kind="measured" note={selected.source === 'none' ? undefined : `${selected.beats.usedForTempo} used for tempo`} />
-                <MetricCard label="Average tempo" value={selected.tempo.averageBpm === null ? null : `${Math.round(selected.tempo.averageBpm)} BPM`} kind="estimate" note={selected.tempo.minBpm === null ? undefined : `${Math.round(selected.tempo.minBpm)}–${Math.round(selected.tempo.maxBpm!)}, written ${Math.round(selected.referenceBpm)}`} />
+                <MetricCard label="Average tempo" value={selected.tempo.averageBpm === null ? null : `${Math.round(selected.tempo.averageBpm)} BPM`} kind="estimate" note={selected.tempo.minBpm === null ? undefined : `${Math.round(selected.tempo.minBpm)}–${Math.round(selected.tempo.maxBpm!)}, written ${Math.round(writtenBpm(selected))}`} />
                 <MetricCard label="Tempo consistency" value={selected.tempo.consistency === null ? null : `${pct(selected.tempo.consistency)}%`} kind="estimate" note="How even consecutive beats were. Intentional tempo changes are not penalised." />
                 <MetricCard label="Pattern adherence" value={selected.patternAdherence === null ? null : `${pct(selected.patternAdherence)}%`} kind="estimate" note="The recogniser’s own view of how well your strokes fit the pattern — there is no reference to compare against." />
                 <MetricCard label="Right hand tracked" value={selected.tracking.right === null ? null : `${pct(selected.tracking.right)}%`} kind="measured" />

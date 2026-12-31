@@ -1,6 +1,7 @@
 import type { SectionId } from '@/orchestra/sections'
 import type { InstrumentId } from './instruments'
-import { tempoRatioAt, type Score } from './score'
+import type { Score } from './score'
+import { tempoAt, tempoPlan, type TempoPlace } from './tempoPlan'
 
 /** A note placed on the audio clock: when to sound it, for how long, and how hard. Pitch is exactly the MIDI note. */
 export interface ScheduledNote {
@@ -38,19 +39,26 @@ export interface SequencerOptions {
 }
 
 export const DEFAULT_SEQUENCER_OPTIONS: SequencerOptions = {
-  lookaheadSec: 0.12, tempoTauSec: 0.45, maxSlewBpmPerSec: 45, leadInSec: 0.12, minBpm: 30, maxBpm: 260, stepSec: 0.005, tailBeats: 2, maxLateSec: 0.08,
+  // the limits are wide because a beat of the hand can be a quaver (16 quarters a minute) or a whole bar of a scherzo (over 500)
+  lookaheadSec: 0.12, tempoTauSec: 0.45, maxSlewBpmPerSec: 45, leadInSec: 0.12, minBpm: 15, maxBpm: 600, stepSec: 0.005, tailBeats: 2, maxLateSec: 0.08,
 }
 
 export type SequencerState = 'stopped' | 'playing' | 'paused' | 'finished'
 
 interface Kin { t: number; beat: number; bpm: number }
 
+/** What sets the speed: a conductor (quarter notes a minute), or the score's own tempi, all multiplied by the same factor. */
+export type TempoGoal = { bpm: number } | { written: number }
+
 /**
  * Tempo-following sequencer.
  *
- * MUSICAL TIME, NOT AUDIO STRETCHING. Position is tracked in beats. Tempo (the conductor's BPM × the composer's own
- * tempo map) decides how quickly beats pass; each note is handed to the backend at the audio time its beat falls
- * on, with its own MIDI pitch. Faster tempo = notes closer together and shorter. Pitch is never touched.
+ * MUSICAL TIME, NOT AUDIO STRETCHING. Position is tracked in beats. Tempo decides how quickly beats pass; each note is
+ * handed to the backend at the audio time its beat falls on, with its own MIDI pitch. Faster tempo = notes closer
+ * together and shorter. Pitch is never touched.
+ *
+ * WHOSE TEMPO. Until somebody conducts, the score's tempo marks are played as printed. A conductor's tempo replaces them;
+ * only the composer's small bends (a ritardando, a breath) stay on top of it (see tempoPlan.ts).
  *
  * CONTINUITY. The tempo the music actually plays at glides toward the target (exponential, plus a hard slew limit),
  * so a new target never produces a jump. There is NO phase correction: position only ever advances smoothly with the
@@ -64,31 +72,41 @@ export class Sequencer {
   private _state: SequencerState = 'stopped'
   /** Integration state at time `k.t`; before `k.t` (the lead-in) nothing advances. */
   private k: Kin
-  private target: number
+  private goal: TempoGoal
+  private plan: TempoPlace[]
   private nextIdx = 0
   private elapsed = 0
   private lateDropped = 0
 
-  constructor(private score: Score, opts: Partial<SequencerOptions> = {}, initialBpm: number = score.referenceBpm) {
+  /** Without `initialBpm` the piece is played as written until somebody sets a tempo. */
+  constructor(private score: Score, opts: Partial<SequencerOptions> = {}, initialBpm?: number) {
     this.opts = { ...DEFAULT_SEQUENCER_OPTIONS, ...opts }
-    this.target = this.clampBpm(initialBpm)
-    this.k = { t: 0, beat: 0, bpm: this.target }
+    this.plan = tempoPlan(score)
+    this.goal = initialBpm === undefined ? { written: 1 } : { bpm: this.clampBpm(initialBpm) }
+    this.k = { t: 0, beat: 0, bpm: this.targetBpm }
   }
 
   get state(): SequencerState {
     return this._state
   }
-  /** Conductor tempo the music is gliding toward (quarter-note BPM, before the composer's tempo map). */
-  get targetBpm(): number {
-    return this.target
+  get tempo(): TempoGoal {
+    return this.goal
   }
-  /** Conductor tempo being played right now (after gliding). */
+  /** Tempo the music is gliding toward (quarter-note BPM, before the composer's small bends). */
+  get targetBpm(): number {
+    return this.goalAt(tempoAt(this.plan, this.k?.beat ?? 0))
+  }
+  /** The tempo being played right now (after gliding, before the small bends). */
   get currentBpm(): number {
     return this.k.bpm
   }
-  /** Actual speed in quarter notes per minute now (conductor tempo × composer's tempo map). */
+  /** The tempo written for the passage being played. */
+  get writtenBpm(): number {
+    return tempoAt(this.plan, this.k.beat).level
+  }
+  /** Actual speed in quarter notes per minute now, the composer's bends included. */
   get effectiveBpm(): number {
-    return this.k.bpm * tempoRatioAt(this.score, this.k.beat)
+    return this.k.bpm * this.lean(tempoAt(this.plan, this.k.beat))
   }
   /** Notes skipped because the scheduler ran too late to play them on time (the browser was too busy). */
   get droppedLateNotes(): number {
@@ -121,7 +139,7 @@ export class Sequencer {
 
   pause(nowSec: number) {
     if (this._state !== 'playing') return
-    this.k = this.advance(this.k, nowSec)
+    this.k = this.advance(this.k, nowSec, true)
     this._state = 'paused'
   }
 
@@ -133,20 +151,27 @@ export class Sequencer {
   /** Jump to a position (only used for rewinding; not for beat alignment). */
   seekToBeat(beat: number, nowSec: number) {
     const b = Math.max(0, Math.min(this.score.totalBeats, beat))
-    this.k = { t: this._state === 'playing' ? nowSec + this.opts.leadInSec : nowSec, beat: b, bpm: this.k.bpm }
+    this.k = { t: this._state === 'playing' ? nowSec + this.opts.leadInSec : nowSec, beat: b, bpm: this.bpmFrom(b) }
     this.nextIdx = this.indexAtBeat(b)
   }
 
-  /** Set the conductor's tempo target. Applied from `nowSec` onward; the played tempo glides there. */
+  /** Say who sets the speed. Applied from `nowSec` onward; the played tempo glides there. */
+  setTempo(goal: TempoGoal, nowSec: number) {
+    if (this._state === 'playing') this.k = this.advance(this.k, nowSec, true)
+    const place = tempoAt(this.plan, this.k.beat)
+    const before = this.lean(place)
+    this.goal = 'bpm' in goal ? { bpm: this.clampBpm(goal.bpm) } : { written: Number.isFinite(goal.written) ? Math.max(0.1, Math.min(4, goal.written)) : 1 }
+    this.k = { ...this.k, bpm: (this.k.bpm * before) / this.lean(place) } // the speed that is heard does not jump
+  }
+  /** Follow a conductor's tempo (quarter notes a minute). */
   setTargetBpm(bpm: number, nowSec: number) {
-    if (this._state === 'playing') this.k = this.advance(this.k, nowSec)
-    this.target = this.clampBpm(bpm)
+    this.setTempo({ bpm }, nowSec)
   }
 
-  /** Back to the start with the tempo reset to the score's own. */
+  /** The tempo as written again, at once. */
   resetTempo() {
-    this.target = this.clampBpm(this.score.referenceBpm)
-    this.k = { ...this.k, bpm: this.target }
+    this.goal = { written: 1 }
+    this.k = { ...this.k, bpm: this.targetBpm }
   }
 
   // ───────────── scheduling ─────────────
@@ -175,7 +200,7 @@ export class Sequencer {
         this.lateDropped++ // far behind (e.g. a stalled tab): skip, don't burst
         continue
       }
-      const bpmEff = Math.max(1, at.bpm * tempoRatioAt(this.score, n.startBeat))
+      const bpmEff = Math.max(1, at.bpm * this.lean(tempoAt(this.plan, n.startBeat)))
       emit({
         section: n.section, midi: n.midi, velocity: n.velocity, beat: n.startBeat, ...(n.kit ? { kit: true } : {}), ...(n.instrument ? { instrument: n.instrument } : {}),
         timeSec: at.t, durationSec: Math.max(0.03, (n.durationBeats * 60) / bpmEff),
@@ -191,9 +216,20 @@ export class Sequencer {
   private clampBpm(b: number) {
     return Math.max(this.opts.minBpm, Math.min(this.opts.maxBpm, Number.isFinite(b) ? b : this.score.referenceBpm))
   }
+  private goalAt(place: TempoPlace): number {
+    return 'bpm' in this.goal ? this.goal.bpm : this.clampBpm(place.level * this.goal.written)
+  }
+  /** The tempo to go on with after a jump: a conductor's stays, the written one is that of the new place. */
+  private bpmFrom(beat: number): number {
+    return 'bpm' in this.goal ? this.k.bpm : this.goalAt(tempoAt(this.plan, beat))
+  }
+  /** What the score does to the tempo at this place: everything it says, or only its small bends when somebody conducts. */
+  private lean(place: TempoPlace): number {
+    return 'bpm' in this.goal ? place.bend : place.written / place.level
+  }
 
   private rewind() {
-    this.k = { t: this.k.t, beat: 0, bpm: this.k.bpm }
+    this.k = { t: this.k.t, beat: 0, bpm: this.bpmFrom(0) }
     this.nextIdx = 0
     this.elapsed = 0
     this.lateDropped = 0
@@ -213,12 +249,14 @@ export class Sequencer {
 
   /** One integration step: the tempo glides toward the target (rate-limited), the position advances by it. */
   private step(k: Kin, dt: number): Kin {
+    const place = tempoAt(this.plan, k.beat)
     const alpha = 1 - Math.exp(-dt / this.opts.tempoTauSec)
     const maxD = this.opts.maxSlewBpmPerSec * dt
-    const delta = Math.max(-maxD, Math.min(maxD, (this.target - k.bpm) * alpha))
+    const delta = Math.max(-maxD, Math.min(maxD, (this.goalAt(place) - k.bpm) * alpha))
     const bpm = k.bpm + delta
-    const ratio = tempoRatioAt(this.score, k.beat)
-    return { t: k.t + dt, beat: k.beat + ((bpm * ratio) / 60) * dt, bpm }
+    const beat = k.beat + ((bpm * this.lean(place)) / 60) * dt
+    // as written, a new tempo mark counts from its own beat; a conductor's tempo simply goes on
+    return { t: k.t + dt, beat, bpm: 'bpm' in this.goal ? bpm : (bpm * tempoAt(this.plan, beat).level) / place.level }
   }
 
   private advance(from: Kin, toSec: number, accumulate = false): Kin {
@@ -236,7 +274,7 @@ export class Sequencer {
   private locate(samples: Kin[], beat: number): { t: number; bpm: number; late: number } {
     const first = samples[0]
     if (beat <= first.beat) {
-      const bpmEff = Math.max(1, first.bpm * tempoRatioAt(this.score, beat))
+      const bpmEff = Math.max(1, first.bpm * this.lean(tempoAt(this.plan, beat)))
       return { t: first.t, bpm: first.bpm, late: ((first.beat - beat) * 60) / bpmEff }
     }
     for (let i = 1; i < samples.length; i++) {

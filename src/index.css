@@ -75,3 +75,5 @@ html[data-concert] header.site { display: none; }
 html[data-concert] .cam-panel { position: fixed; left: 1.5rem; bottom: 5.5rem; width: clamp(9rem, 18vw, 17rem); z-index: 40; }
 html[data-concert] .cam-panel > :not(.cam-view), html[data-concert] .cam-panel:not([data-live]) { display: none; }
 html[data-concert] .cam-view { background: transparent; }
+/* what goes wrong is said here too */
+html[data-concert] .studio-notice { position: fixed; inset: 6.5rem 1.5rem auto; z-index: 41; }

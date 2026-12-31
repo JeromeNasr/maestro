@@ -127,6 +127,17 @@ describe('AudioEngine — transport', () => {
     expect(engine.snapshot.transport).toBe('playing')
   })
 
+  it('play and resume wake the sound, should the browser have suspended it', async () => {
+    const { engine, backend } = await ready()
+    const wake = vi.fn()
+    ;(backend as { wake?: () => void }).wake = wake
+    engine.play()
+    expect(wake).toHaveBeenCalledTimes(1)
+    engine.pause()
+    engine.resume()
+    expect(wake).toHaveBeenCalledTimes(2)
+  })
+
   it('stop silences, rewinds and stops the timer; play then starts over', async () => {
     const { engine, backend, advance, intervals } = await ready()
     engine.play()

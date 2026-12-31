@@ -1,6 +1,7 @@
 /**
  * Tap tempo for people who cannot or do not want to use the camera: tap a button or press T in time with the music.
- * The tempo is the least-squares line through the last taps, so one sloppy tap barely matters; a long pause starts over.
+ * The tempo is the least-squares line through the last taps, so one sloppy tap barely matters. A long pause starts over, and so do two
+ * taps in a row at a clearly different speed: a new tempo is followed from its second beat on.
  */
 export class TapTempo {
   private taps: number[] = []
@@ -13,7 +14,17 @@ export class TapTempo {
     if (last !== undefined && tMs - last < 120) return this.bpm() // a double-tap bounce, not a beat
     this.taps.push(tMs)
     if (this.taps.length > this.maxTaps) this.taps.shift()
+    this.forgetOldTempo()
     return this.bpm()
+  }
+
+  private forgetOldTempo() {
+    const n = this.taps.length
+    if (n < 4) return
+    const [a, b, c] = this.taps.slice(-3)
+    const before = (a - this.taps[0]) / (n - 3)
+    const other = (interval: number) => Math.abs(interval / before - 1) > 0.15
+    if (Math.abs((c - b) / (b - a) - 1) < 0.15 && other(b - a) && other(c - b)) this.taps = [a, b, c]
   }
 
   reset() {

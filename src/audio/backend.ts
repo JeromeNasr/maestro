@@ -23,10 +23,15 @@ export interface AudioBackend {
   readonly info: BackendInfo
   /** Create the audio graph and start the AudioContext. Must be called from a user gesture. Rejects on failure. */
   init(): Promise<void>
+  /** Browsers may suspend the sound by themselves (a phone call, sleep). Set it going again if so; the clock stands still until then. */
+  wake?(): void
   /** Audio clock, seconds. */
   readonly currentTime: number
-  /** Optional: download/decode what these instruments need before they can sound. Resolves when ready; rejects if it cannot. */
-  prepare?(instruments: InstrumentId[], onProgress?: (p: LoadProgress) => void): Promise<void>
+  /**
+   * Optional: download/decode what these instruments need before they can sound. Resolves when ready; rejects if it cannot.
+   * After `signal` aborts it asks for nothing more, and resolves once the files already on their way have arrived.
+   */
+  prepare?(instruments: InstrumentId[], onProgress?: (p: LoadProgress) => void, signal?: AbortSignal): Promise<void>
   /** Queue a note (audio-clock time). Notes are only sounded shortly before they are due, so `silence()` can cancel them. */
   scheduleNote(n: ScheduledNote): void
   /** Called every engine tick: sounds queued notes that are about to be due. */

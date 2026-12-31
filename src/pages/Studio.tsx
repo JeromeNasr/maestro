@@ -70,7 +70,7 @@ export function Studio() {
       <StudioHeader session={session} all={all} />
       <FirstSteps session={session} />
       {s.notice && (
-        <p role="status" className={note}>
+        <p role="status" className={`studio-notice ${note}`}>
           <span>{s.notice}</span>
           <button className="textlink shrink-0" onClick={() => session.dismissNotice()}>Dismiss</button>
         </p>

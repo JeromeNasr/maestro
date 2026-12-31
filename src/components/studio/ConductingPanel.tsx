@@ -4,8 +4,8 @@ import { useAudio, useStudio } from './useConductingSession'
 
 /** Tempo behaviour and what the piece is made of (the track → section mapping used for the mixer). */
 export function ConductingPanel({ session }: { session: ConductingSession }) {
-  const s = useStudio(session, (x) => ({ tempoMode: x.tempoMode, fixedTempoPct: x.fixedTempoPct, tracks: x.tracks }))
-  const ref = useAudio(session, (a) => a.loaded?.referenceBpm)
+  const s = useStudio(session, (x) => ({ tempoMode: x.tempoMode, fixedTempoPct: x.fixedTempoPct, tracks: x.tracks, per: x.quartersPerBeat }))
+  const ref = useAudio(session, (a) => a.writtenBpm)
   return (
     <section className="panel p-4" aria-labelledby="cond-h">
       <h2 id="cond-h" className="panel-title">Tempo &amp; score</h2>
@@ -25,7 +25,7 @@ export function ConductingPanel({ session }: { session: ConductingSession }) {
           <label className="mt-3 flex items-center gap-3 text-sm text-ivory-dim">
             <span className="shrink-0">Speed</span>
             <input type="range" min={50} max={150} value={s.fixedTempoPct} onChange={(e) => session.setFixedTempoPct(Number(e.target.value))} aria-label="Fixed tempo as a percentage of the written tempo" className="min-w-0 flex-1 accent-gold" />
-            <span className="w-24 text-right tabular-nums text-ivory">{s.fixedTempoPct}%{ref ? ` (${Math.round((ref * s.fixedTempoPct) / 100)})` : ''}</span>
+            <span className="w-24 text-right tabular-nums text-ivory">{s.fixedTempoPct}%{ref ? ` (${Math.round((ref * s.fixedTempoPct) / 100 / s.per)})` : ''}</span>
           </label>
         )}
         <p className="mt-2 text-sm text-ivory-dim">

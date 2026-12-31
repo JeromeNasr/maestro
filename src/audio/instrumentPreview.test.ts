@@ -50,6 +50,16 @@ describe('InstrumentPreview', () => {
     p.close()
     expect(closed).toBe(true)
   })
+  it('a note wakes a context that the browser has put to sleep', async () => {
+    let resumed = 0
+    const asleep = Object.assign(ctx(), { state: 'suspended', resume: async () => { resumed++ } }) as unknown as AudioContext
+    const p = new InstrumentPreview({ contextFactory: () => asleep, fetchBytes: async () => new ArrayBuffer(4) })
+    await p.load('violins')
+    resumed = 0
+    p.note('violins', 60, 0, 1)
+    expect(resumed).toBe(1)
+  })
+
   it('plays an unpitched drum soft and then loud using different layers', async () => {
     const p = make()
     await p.load('snareDrum')

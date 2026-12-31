@@ -36,6 +36,10 @@ export interface Composition {
    * "in two" (2/4): each conducted beat then spans two quarter notes.
    */
   conductingOptions: TimeSignature[]
+  /** The written meter ("6/8"), for a piece whose pattern does not simply share its name. */
+  meter?: string
+  /** Quarter notes the music moves with each beat of the first pattern (default 1; a 6/8 in two: 1.5). */
+  beatQuarters?: number
   /** Optional section overrides by MIDI track name (for arrangements whose instrument programs are wrong). */
   sectionOverrides?: Record<string, import('@/orchestra/sections').SectionId>
   /** Path under /public to the MIDI file (set when status is 'available'). */

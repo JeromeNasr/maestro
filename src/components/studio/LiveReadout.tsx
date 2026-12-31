@@ -1,5 +1,6 @@
 import type { ConductingSession } from '@/conducting/conductingSession'
 import { StatusTag } from '@/components/ui/StatusTag'
+import { conductingLabel } from '@/library/meters'
 import type { ConductingState } from '@/gesture/types'
 import { useAudio, useFingerMixer, useGesture, useStudio, useVision } from './useConductingSession'
 
@@ -11,11 +12,14 @@ const STATE_TEXT: Record<ConductingState, string> = {
   'tracking-lost': 'Hand lost, tempo held',
 }
 
+/** The engine counts quarter notes; people compare the music with the beats of their hand. */
+const beats = (bpm: number | null, quartersPerBeat: number) => (bpm === null ? null : Math.round(bpm / quartersPerBeat))
+
 /** Live values from the real stores; "—" wherever nothing is being measured. */
 export function LiveReadout({ session }: { session: ConductingSession }) {
   const g = useGesture(session, (x) => ({ hands: x.rightPresent || x.leftPresent, bpm: x.bpm === null ? null : Math.round(x.bpm), beats: x.stats.beatsAccepted, mark: x.dynamics.mark, source: x.dynamics.source, trend: x.dynamics.trend, state: x.state }))
-  const a = useAudio(session, (x) => ({ bpm: x.currentBpm === null ? null : Math.round(x.currentBpm), ref: x.loaded ? Math.round(x.loaded.referenceBpm) : null, on: x.transport !== 'stopped', at: `${x.bar}.${x.beatInBar}` }))
-  const meter = useStudio(session, (s) => s.timeSignature)
+  const s = useStudio(session, (x) => ({ per: x.quartersPerBeat, meter: x.composition ? conductingLabel(x.composition, x.timeSignature) : x.timeSignature }))
+  const a = useAudio(session, (x) => ({ bpm: beats(x.currentBpm, s.per), ref: beats(x.writtenBpm, s.per), on: x.transport !== 'stopped', at: `${x.bar}.${x.beatInBar}` }))
   const v = useVision(session, (x) => ({ running: x.status === 'running', demo: x.source === 'demo', conf: Math.round(x.confidence * 20) * 5 }))
   const hands = v.running && g.hands
   const rows: [string, string | number, string][] = [
@@ -23,7 +27,7 @@ export function LiveReadout({ session }: { session: ConductingSession }) {
     ['Music tempo', a.bpm === null || !a.on ? '—' : a.bpm, a.ref === null ? '' : `written at ${a.ref}`],
     ['Dynamics', hands || g.source !== 'default' ? g.mark : '—', g.source === 'hold' ? 'held, left hand lost' : g.trend !== 'steady' ? g.trend : 'left hand'],
     ['Position', a.ref !== null && a.on ? a.at : '—', 'bar and beat'],
-    ['Beats detected', g.beats || (v.running ? 0 : '—'), `in ${meter}`],
+    ['Beats detected', g.beats || (v.running ? 0 : '—'), `in ${s.meter}`],
     ['Tracking', hands ? `${v.conf}%` : '—', 'detector confidence'],
   ]
   return (
@@ -53,7 +57,8 @@ export function LiveReadout({ session }: { session: ConductingSession }) {
 /** The short view: what the hands and the orchestra are doing, and only once there is something to say. */
 export function ShortReadout({ session }: { session: ConductingSession }) {
   const g = useGesture(session, (x) => ({ hands: x.rightPresent || x.leftPresent, bpm: x.bpm === null ? null : Math.round(x.bpm), mark: x.dynamics.mark, known: x.dynamics.source !== 'default', state: x.state }))
-  const a = useAudio(session, (x) => ({ bpm: x.currentBpm === null ? null : Math.round(x.currentBpm), on: x.transport !== 'stopped' }))
+  const per = useStudio(session, (s) => s.quartersPerBeat)
+  const a = useAudio(session, (x) => ({ bpm: beats(x.currentBpm, per), on: x.transport !== 'stopped' }))
   const running = useVision(session, (v) => v.status === 'running')
   const fixed = useStudio(session, (s) => s.tempoMode === 'fixed')
   const fingers = useFingerMixer(session)

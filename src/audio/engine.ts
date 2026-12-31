@@ -4,9 +4,10 @@ import { SECTIONS, type SectionId } from '@/orchestra/sections'
 import type { AudioBackend, BackendInfo } from './backend'
 import { sectionBrightnessHz, sectionDynamicsGain, velocityScale } from './dynamics'
 import { Mixer } from './mixer'
-import { barAndBeat, instrumentsUsed, nominalDurationSec, sectionsUsed, type Score } from './score'
+import { barAndBeat, barsOf, type Bar } from './bars'
+import { instrumentsUsed, nominalDurationSec, sectionsUsed, type Score } from './score'
 import type { InstrumentId } from './instruments'
-import { Sequencer, type SequencerOptions } from './sequencer'
+import { Sequencer, type SequencerOptions, type TempoGoal } from './sequencer'
 
 export type AudioStatus = 'uninitialized' | 'initializing' | 'ready' | 'error'
 export type Transport = 'stopped' | 'playing' | 'paused' | 'finished'
@@ -31,9 +32,12 @@ export interface AudioSnapshot {
   /** 0–1 through the piece. */
   progress: number
   elapsedSec: number
-  /** Conductor tempo the music is heading to / actually playing (quarter-note BPM). */
+  /** Tempo the music is heading to / actually playing (quarter-note BPM). */
   targetBpm: number | null
   currentBpm: number | null
+  /** Tempo written for the passage being played, and whether that is what the orchestra follows (nobody has asked for another). */
+  writtenBpm: number | null
+  asWritten: boolean
   dynamicsLevel: number
   levels: Record<SectionId, number>
   backend: BackendInfo | null
@@ -69,6 +73,7 @@ export class AudioEngine {
   private backend: AudioBackend | null = null
   private seq: Sequencer | null = null
   private score: Score | null = null
+  private bars: Bar[] = [{ number: 1, start: 0, length: 4, beat: 1 }]
   private timer: unknown = null
   /** Runs while paused so the meters fall to zero instead of freezing at their last reading. */
   private meterTimer: unknown = null
@@ -77,13 +82,15 @@ export class AudioEngine {
   private unsubMixer: (() => void) | null = null
   private disposed = false
   private initPromise: Promise<void> | null = null
+  /** The orchestra being fetched, and for which score. */
+  private preparing: { score: Score; cancel: AbortController; done: Promise<boolean> } | null = null
   private listeners = { finished: new Set<() => void>(), tick: new Set<(posBeats: number) => void>() }
 
   constructor(private deps: EngineDeps) {
     this.mixer = deps.mixer ?? new Mixer()
     this.store = createStore<AudioSnapshot>({
       status: 'uninitialized', error: null, transport: 'stopped', loaded: null, positionBeats: 0, bar: 1, beatInBar: 1, progress: 0,
-      elapsedSec: 0, targetBpm: null, currentBpm: null, dynamicsLevel: this.level, levels: ZERO_LEVELS(), backend: null, lateNotes: 0, samples: { state: 'idle', loaded: 0, total: 0, current: '' },
+      elapsedSec: 0, targetBpm: null, currentBpm: null, writtenBpm: null, asWritten: true, dynamicsLevel: this.level, levels: ZERO_LEVELS(), backend: null, lateNotes: 0, samples: { state: 'idle', loaded: 0, total: 0, current: '' },
     })
   }
 
@@ -145,6 +152,7 @@ export class AudioEngine {
   dispose() {
     if (this.disposed) return
     this.disposed = true
+    this.preparing?.cancel.abort()
     this.stopTimer()
     this.stopMeterDecay()
     this.unsubMixer?.()
@@ -162,37 +170,59 @@ export class AudioEngine {
 
   load(score: Score) {
     if (this.snapshot.transport === 'playing') this.stop()
+    this.preparing?.cancel.abort() // what the previous score still needed is not needed any more
     this.score = score
-    this.seq = new Sequencer(score, this.deps.sequencer, score.referenceBpm)
+    this.bars = barsOf(score)
+    this.seq = new Sequencer(score, this.deps.sequencer)
     this.patch({
-      transport: 'stopped', positionBeats: 0, bar: 1, beatInBar: 1, progress: 0, elapsedSec: 0,
+      transport: 'stopped', ...this.beginning(), elapsedSec: 0,
       loaded: { title: score.title, totalBeats: score.totalBeats, beatsPerBar: score.beatsPerBar, referenceBpm: score.referenceBpm, nominalSec: nominalDurationSec(score), sections: sectionsUsed(score), instruments: instrumentsUsed(score) },
       samples: { state: 'idle', loaded: 0, total: 0, current: '' },
-      targetBpm: score.referenceBpm, currentBpm: score.referenceBpm,
+      ...this.tempi(),
     })
+  }
+  private beginning() {
+    const { bar, beat } = barAndBeat(this.bars, 0)
+    return { positionBeats: 0, bar, beatInBar: beat, progress: 0 }
+  }
+  private tempi() {
+    const s = this.seq
+    return { targetBpm: s?.targetBpm ?? null, currentBpm: s?.currentBpm ?? null, writtenBpm: s?.writtenBpm ?? null, asWritten: !s || ('written' in s.tempo && s.tempo.written === 1) }
   }
 
   /**
-   * Make the loaded score playable: have the backend download/decode the sounds its instruments need. Safe to call
-   * repeatedly (already-loaded instruments are skipped). Resolves false (and sets the error state) if that fails.
+   * Make the loaded score playable: have the backend download/decode the sounds its instruments need. Safe to call repeatedly: a second
+   * call waits for the first one, and instruments that are there already are skipped. Resolves false when that fails (with the error
+   * state set) or when another score was loaded meanwhile.
    */
-  async prepare(): Promise<boolean> {
-    const backend = this.backend
-    const score = this.score
-    if (!backend || !score || this.disposed) return false
-    if (!backend.prepare) return true
-    const instruments = instrumentsUsed(score)
-    this.patch({ samples: { state: 'loading', loaded: 0, total: 0, current: '' } })
+  prepare(): Promise<boolean> {
+    const { backend, score, preparing } = this
+    if (!backend || !score || this.disposed) return Promise.resolve(false)
+    if (!backend.prepare) return Promise.resolve(true)
+    if (preparing?.score === score) return preparing.done
+    const cancel = new AbortController()
+    const run = { score, cancel, done: this.fetchSounds(backend, score, cancel.signal, preparing?.done) }
+    this.preparing = run
+    void run.done.then(() => {
+      if (this.preparing === run) this.preparing = null
+    })
+    return run.done
+  }
+  private async fetchSounds(backend: AudioBackend, score: Score, cancelled: AbortSignal, before?: Promise<boolean>): Promise<boolean> {
+    const wanted = () => !cancelled.aborted && !this.disposed && this.backend === backend
+    const show = (samples: SampleStatus) => {
+      if (wanted()) this.patch({ samples })
+    }
+    show({ state: 'loading', loaded: 0, total: 0, current: '' })
+    await before // files that are still arriving for the previous score are not asked for twice
+    if (!wanted()) return false
     try {
-      await backend.prepare(instruments, (p) => {
-        if (this.backend === backend) this.patch({ samples: { state: 'loading', loaded: p.loaded, total: p.total, current: p.instrument } })
-      })
+      await backend.prepare!(instrumentsUsed(score), (p) => show({ state: 'loading', loaded: p.loaded, total: p.total, current: p.instrument }), cancelled)
     } catch (e) {
-      if (this.disposed) return false
-      this.patch({ status: 'error', error: e instanceof Error ? e.message : 'The orchestra could not be loaded', samples: { state: 'idle', loaded: 0, total: 0, current: '' } })
+      if (wanted()) this.patch({ status: 'error', error: e instanceof Error ? e.message : 'The orchestra could not be loaded', samples: { state: 'idle', loaded: 0, total: 0, current: '' } })
       return false
     }
-    if (this.disposed || this.backend !== backend) return false
+    if (!wanted()) return false
     this.patch({ backend: backend.info, samples: { state: 'ready', loaded: this.snapshot.samples.total, total: this.snapshot.samples.total, current: '' } })
     return true
   }
@@ -201,6 +231,7 @@ export class AudioEngine {
   play(): boolean {
     if (!this.backend || !this.seq || !this.ready) return false
     if (this.seq.state === 'playing') return true
+    this.backend.wake?.()
     const now = this.backend.currentTime
     this.backend.unsilence(now)
     this.seq.play(now)
@@ -222,6 +253,7 @@ export class AudioEngine {
 
   resume(): boolean {
     if (!this.backend || !this.seq || this.seq.state !== 'paused') return false
+    this.backend.wake?.()
     const now = this.backend.currentTime
     // Notes queued just before the pause have long since sounded or been cancelled; re-open the gate a moment after.
     this.stopMeterDecay()
@@ -238,7 +270,7 @@ export class AudioEngine {
     this.stopMeterDecay()
     this.backend?.silence()
     this.seq?.stop()
-    this.patch({ transport: 'stopped', positionBeats: 0, bar: 1, beatInBar: 1, progress: 0, elapsedSec: 0, levels: ZERO_LEVELS() })
+    this.patch({ transport: 'stopped', ...this.beginning(), elapsedSec: 0, levels: ZERO_LEVELS() })
   }
 
   /** Stop and return the conductor tempo and mix to their starting values. */
@@ -248,7 +280,7 @@ export class AudioEngine {
     this.mixer.reset()
     this.level = 0.58
     this.applyGains(0)
-    this.patch({ targetBpm: this.score?.referenceBpm ?? null, currentBpm: this.score?.referenceBpm ?? null, dynamicsLevel: this.level })
+    this.patch({ ...this.tempi(), dynamicsLevel: this.level })
   }
 
   // ───────────── conductor inputs ─────────────
@@ -256,14 +288,20 @@ export class AudioEngine {
   /** Back to the written tempo at once (only sensible before the music starts). */
   resetTempo() {
     this.seq?.resetTempo()
-    this.patch({ targetBpm: this.score?.referenceBpm ?? null, currentBpm: this.score?.referenceBpm ?? null })
+    this.patch(this.tempi())
   }
 
-  /** Conductor tempo in quarter-note BPM. The played tempo glides to it; it never jumps. */
-  setTargetBpm(bpm: number) {
+  /** Who sets the speed: a conductor (quarter notes a minute) or the score, times a factor. The played tempo glides there; it never jumps. */
+  setTempo(goal: TempoGoal) {
     if (!this.seq) return
-    this.seq.setTargetBpm(bpm, this.backend?.currentTime ?? 0)
-    this.patch({ targetBpm: this.seq.targetBpm })
+    this.seq.setTempo(goal, this.backend?.currentTime ?? 0)
+    this.patch({ targetBpm: this.seq.targetBpm, asWritten: this.tempi().asWritten })
+  }
+  setTargetBpm(bpm: number) {
+    this.setTempo({ bpm })
+  }
+  get tempo(): TempoGoal {
+    return this.seq?.tempo ?? { written: 1 }
   }
 
   /** Dynamics level 0 (pp) … 1 (ff). */
@@ -312,10 +350,10 @@ export class AudioEngine {
     if (!force && now - this.lastUi < uiEveryMs()) return
     this.lastUi = now
     const pos = seq.positionAt(backend.currentTime)
-    const { bar, beat } = barAndBeat(score, pos)
+    const { bar, beat } = barAndBeat(this.bars, pos)
     this.patch({
       positionBeats: pos, bar, beatInBar: beat, progress: Math.min(1, pos / score.totalBeats), elapsedSec: seq.elapsedPlayingSec,
-      currentBpm: seq.currentBpm, targetBpm: seq.targetBpm, levels: backend.getLevels(), lateNotes: seq.droppedLateNotes,
+      ...this.tempi(), levels: backend.getLevels(), lateNotes: seq.droppedLateNotes,
     })
   }
 

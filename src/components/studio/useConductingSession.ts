@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { OrchestraBackend } from '@/audio/orchestraBackend'
 import type { AudioSnapshot } from '@/audio/engine'
 import type { MixerState } from '@/audio/mixer'
+import type { Score } from '@/audio/score'
 import { ConductingSession, type StudioSnapshot } from '@/conducting/conductingSession'
 import type { GestureSnapshot } from '@/gesture/types'
 import { useSelect } from '@/lib/store'
@@ -28,6 +29,12 @@ export const useAudio = <S,>(s: ConductingSession, pick: (x: AudioSnapshot) => S
 export const useGesture = <S,>(s: ConductingSession, pick: (x: GestureSnapshot) => S): S => useSelect(s.gesture.store, pick)
 export const useVision = <S,>(s: ConductingSession, pick: (x: VisionSnapshot) => S): S => useSelect(s.vision.store, pick)
 export const useMix = <S,>(s: ConductingSession, pick: (x: MixerState) => S): S => useSelect(s.mixer.store, pick)
+
+/** The score on the stands, with its twist; null while another piece is loading. */
+export function useScore(s: ConductingSession): Score | null {
+  const seq = useStudio(s, (x) => (x.load === 'ready' ? x.scoreSeq : 0))
+  return seq ? s.loadedScore : null
+}
 
 /** What the left hand's fingers are doing to the mix, in words ('' = nothing). */
 export function useFingerMixer(session: ConductingSession): string {
