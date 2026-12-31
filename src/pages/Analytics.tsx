@@ -111,8 +111,8 @@ export function Analytics() {
           {selected && (
             <div data-testid="selected-session">
               <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <h2 className="text-2xl">{selected.compositionTitle}</h2>
+                <div className="min-w-0">
+                  <h2 className="wrap-any text-2xl">{selected.compositionTitle}</h2>
                   <p className="text-sm text-ivory-dim">
                     {new Date(selected.startedAt).toLocaleString()}, conducted in {IN_WORDS[selected.timeSignature]}, {selected.completed ? 'played to the end' : 'stopped early'}, {sourceLabel(selected.source)}
                   </p>
@@ -161,7 +161,7 @@ export function Analytics() {
                   {ordered.map((r) => (
                     <tr key={r.id} className={`border-t hairline ${selected?.id === r.id ? 'bg-ink-900' : ''}`}>
                       <td className="py-2 pr-3 whitespace-nowrap">{new Date(r.startedAt).toLocaleDateString()}</td>
-                      <td className="py-2 pr-3">{r.compositionTitle}</td>
+                      <td className="wrap-any min-w-[9rem] py-2 pr-3">{r.compositionTitle}</td>
                       <td className="py-2 pr-3 tabular-nums">{formatSeconds(r.playingSec)}</td>
                       <td className="py-2 pr-3 text-ivory-dim">{r.source === 'camera' ? 'Camera' : r.source === 'demo' ? 'Demo' : 'No hands'}</td>
                       <td className="py-2 pr-3 tabular-nums">{r.tempo.consistency === null ? '—' : `${pct(r.tempo.consistency)}%`}</td>

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { ctxStates, trackAudioContexts } from './helpers'
 
 test('front page: the opening of Beethoven’s Fifth really sounds, and no sound is fetched before the click', async ({ page }) => {
   const samples: string[] = []
@@ -12,6 +13,20 @@ test('front page: the opening of Beethoven’s Fifth really sounds, and no sound
   await expect(b).toBeDisabled()
   await expect.poll(() => samples.filter((u) => u.endsWith('.opus') || u.endsWith('.ogg')).length).toBeGreaterThan(2)
   await expect(b).toBeEnabled({ timeout: 30_000 }) // it ends by itself
+})
+
+test('front page: an instrument asked for just before leaving does not start on the next page', async ({ page }) => {
+  await trackAudioContexts(page)
+  await page.route('**/instrumentPreview*.js', async (r) => {
+    await new Promise((x) => setTimeout(x, 400))
+    await r.continue()
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Hear the clarinets' }).click()
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Library' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/choose your repertoire/i)
+  await page.waitForTimeout(1500)
+  expect((await ctxStates(page)).filter((s) => s !== 'closed')).toEqual([])
 })
 
 test('perform, hear the encore, save the poster, and use the concert view', async ({ page }) => {

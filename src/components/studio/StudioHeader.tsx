@@ -24,7 +24,7 @@ export function StudioHeader({ session, all }: { session: ConductingSession; all
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
       <div className="min-w-0">
-        <h1 className="text-3xl sm:text-4xl">{c?.title ?? 'No composition selected'}</h1>
+        <h1 className="wrap-any text-3xl sm:text-4xl">{c?.title ?? 'No composition selected'}</h1>
         {c && <p className="mt-1.5 text-ivory-dim">{c.composer}</p>}
         {s.twist !== 'none' && <p className="mt-1.5 text-gold" data-testid="twist-says">{twistInfo(s.twist).says}</p>}
       </div>

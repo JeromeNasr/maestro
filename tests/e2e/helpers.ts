@@ -18,3 +18,19 @@ export async function instrumentCamera(page: Page) {
 export const gumCalls = (page: Page) => page.evaluate(() => (window as unknown as { __gum: number }).__gum)
 export const trackStates = (page: Page) =>
   page.evaluate(() => (window as unknown as { __streams: MediaStream[] }).__streams.flatMap((s) => s.getTracks().map((t) => t.readyState)))
+
+/** Record every AudioContext the page creates, so tests can verify they are all closed again. */
+export async function trackAudioContexts(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __ctxs: AudioContext[]; AudioContext: typeof AudioContext }
+    w.__ctxs = []
+    const Orig = w.AudioContext
+    w.AudioContext = class extends Orig {
+      constructor(o?: AudioContextOptions) {
+        super(o)
+        w.__ctxs.push(this)
+      }
+    } as typeof AudioContext
+  })
+}
+export const ctxStates = (page: Page) => page.evaluate(() => (window as unknown as { __ctxs: AudioContext[] }).__ctxs.map((c) => c.state))

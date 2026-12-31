@@ -33,7 +33,7 @@ export function Library() {
           />
         </label>
         <div className="flex items-center gap-4 text-sm">
-          <span className="text-ivory-dim" data-testid="selection-summary">
+          <span className="wrap-any min-w-0 text-ivory-dim" data-testid="selection-summary">
             Selected: <span className="text-gold-soft">{selected?.title ?? 'none'}</span>
           </span>
           <Link to="/studio" className="btn btn-gold whitespace-nowrap !py-2">Open studio</Link>
@@ -83,7 +83,7 @@ function OwnFile() {
     <div className="mt-4 flex flex-wrap items-center gap-4 rounded-md bg-ink-900 p-4 text-sm" data-testid="own-file">
       <button type="button" className="btn btn-ghost !py-2" disabled={busy} onClick={() => input.current?.click()}>Conduct your own MIDI file</button>
       <input ref={input} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" className="sr-only" aria-label="MIDI file" onChange={(e) => void pick(e.target.files?.[0])} />
-      <span role="status" className="min-w-0 flex-1 text-ivory-mute">{msg || 'A .mid file from your device (up to 2 MB). It is read in this tab and never uploaded; make sure you may use it.'}</span>
+      <span role="status" className="wrap-any min-w-[12rem] flex-1 text-ivory-mute">{msg || 'A .mid file from your device (up to 2 MB). It is read in this tab and never uploaded; make sure you may use it.'}</span>
       {mine.length > 0 && (
         <button type="button" className="text-xs text-ivory-mute underline hover:text-gold-soft" onClick={() => { mine.forEach((c) => removeUserPiece(c.id)); if (isUserPiece(selectedCompositionId.get())) selectComposition(DEFAULT_COMPOSITION_ID) }}>Remove my files</button>
       )}

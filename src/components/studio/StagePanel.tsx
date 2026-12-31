@@ -48,8 +48,8 @@ function ConcertTitle({ session }: { session: ConductingSession }) {
   const mark = useGesture(session, (g) => (g.dynamics.source === 'default' ? null : g.dynamics.mark))
   return (
     <div className="flex flex-1 flex-wrap items-center gap-x-8 gap-y-2">
-      <div className="mr-auto">
-        <p className="font-display text-3xl font-black" style={{ fontStretch: '120%' }}>{c.title}</p>
+      <div className="mr-auto min-w-0">
+        <p className="wrap-any font-display text-3xl font-black" style={{ fontStretch: '120%' }}>{c.title}</p>
         <p className="mt-1 text-lg text-ivory-dim">{c.composer}</p>
       </div>
       {a.on ? (

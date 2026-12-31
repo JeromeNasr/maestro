@@ -19,13 +19,13 @@ export function MixerPanel({ session }: { session: ConductingSession }) {
           const m = mix.sections[s.id]
           return (
             <li key={s.id} data-testid={`section-${s.id}`} data-held={held === s.id ? 'true' : undefined} className={held === s.id ? '-mx-2 rounded-md bg-ink-700 px-2 py-1.5' : ''}>
-              <div className="flex items-center gap-2">
-                <span className="flex w-[7.2rem] shrink-0 items-center gap-2 text-sm">
+              <div className="flex items-center gap-2 max-sm:flex-wrap">
+                <span className="flex w-[7.2rem] shrink-0 items-center gap-2 text-sm max-sm:flex-1">
                   <span className="inline-flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold text-ink-950" style={{ background: FAMILY_COLOR[s.id] }} aria-hidden="true">{i + 1}</span>{s.label}
                 </span>
                 <input
                   type="range" min={0} max={1} step={0.01} value={m.volume} aria-label={`${s.label} volume`}
-                  onChange={(e) => session.mixer.setVolume(s.id, Number(e.target.value))} className="min-w-0 flex-1"
+                  onChange={(e) => session.mixer.setVolume(s.id, Number(e.target.value))} className="min-w-0 flex-1 max-sm:order-last max-sm:ml-7 max-sm:basis-[80%]"
                 />
                 <button className={`btn !px-2.5 !py-1 !text-xs ${m.muted ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={m.muted} aria-label={`Mute ${s.label}`} onClick={() => session.mixer.setMuted(s.id, !m.muted)}>Mute</button>
                 <button className={`btn !px-2.5 !py-1 !text-xs ${m.solo ? 'btn-gold' : 'btn-ghost'}`} aria-pressed={m.solo} aria-label={`Solo ${s.label}`} onClick={() => session.mixer.setSolo(s.id, !m.solo)}>Solo</button>

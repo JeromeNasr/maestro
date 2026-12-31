@@ -1,21 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { gumCalls, instrumentCamera, trackStates } from './helpers'
-
-/** Record every AudioContext the page creates, so tests can verify they are all closed again. */
-async function trackAudioContexts(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __ctxs: AudioContext[]; AudioContext: typeof AudioContext }
-    w.__ctxs = []
-    const Orig = w.AudioContext
-    w.AudioContext = class extends Orig {
-      constructor(o?: AudioContextOptions) {
-        super(o)
-        w.__ctxs.push(this)
-      }
-    } as typeof AudioContext
-  })
-}
-const ctxStates = (page: Page) => page.evaluate(() => (window as unknown as { __ctxs: AudioContext[] }).__ctxs.map((c) => c.state))
+import { ctxStates, gumCalls, instrumentCamera, trackAudioContexts, trackStates } from './helpers'
 
 const level = async (page: Page, section: string) => Number(await page.getByRole('meter', { name: `${section} output level` }).getAttribute('aria-valuenow'))
 const numberIn = async (page: Page, testId: string) => Number((await page.getByTestId(testId).textContent())?.replace(/[^0-9.]/g, '') || NaN)

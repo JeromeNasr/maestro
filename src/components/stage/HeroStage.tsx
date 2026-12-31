@@ -17,6 +17,7 @@ export function HeroStage() {
   const [status, setStatus] = useState<'idle' | 'loading' | 'playing' | 'error'>('idle')
   const [said, setSaid] = useState('')
   const player = useRef<InstrumentPreview | null>(null)
+  const here = useRef(true)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
   const clear = () => timers.current.splice(0).forEach(clearTimeout)
   const mime = (from: number) => {
@@ -25,8 +26,10 @@ export function HeroStage() {
     }
   }
   useEffect(() => {
+    here.current = true
     if (!isLite() && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) mime(1.7)
     return () => {
+      here.current = false
       clear()
       player.current?.close()
       player.current = null
@@ -35,6 +38,7 @@ export function HeroStage() {
   const getPlayer = async () => {
     if (!player.current) {
       const { InstrumentPreview } = await import('@/audio/instrumentPreview')
+      if (!here.current) throw new Error('left the page meanwhile') // nobody would ever close this one
       player.current ??= new InstrumentPreview()
     }
     return player.current

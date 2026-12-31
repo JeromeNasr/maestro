@@ -21,6 +21,8 @@
 
 @layer components {
   .hairline { @apply border-ivory/15; }
+  /* names from somebody's own files: one endless word must not push the page apart */
+  .wrap-any { overflow-wrap: anywhere; }
   /* a plain label for a group of values */
   .label { @apply text-sm text-ivory-mute; }
   .figure { @apply font-display tabular-nums; font-weight: 700; font-stretch: 100%; line-height: 1; }

@@ -25,14 +25,14 @@ export function CompositionCard({ composition: c, selected = false, onSelect }: 
     <article className={`grid grid-cols-[5rem_1fr] gap-x-5 gap-y-4 rounded-md p-4 sm:grid-cols-[8rem_1fr] sm:gap-x-7 lg:grid-cols-[8rem_1fr_auto] ${selected ? 'bg-ink-700' : 'bg-ink-900'} ${available ? '' : 'opacity-80'}`} aria-label={c.title}>
       <div className={`aspect-square overflow-hidden rounded-sm ${available ? '' : 'grayscale'}`}><CompositionArt id={c.id} /></div>
       <div className="min-w-0">
-        <h3 className="text-xl sm:text-2xl">{c.title}</h3>
+        <h3 className="wrap-any text-xl sm:text-2xl">{c.title}</h3>
         <ul className="mt-1.5 flex flex-wrap gap-x-4 text-sm text-ivory-dim">{facts.map((x, i) => <li key={i}>{x}</li>)}</ul>
         <p className="mt-3 max-w-2xl text-ivory-dim">{c.description}</p>
         {!available && c.pendingReason && <p className="mt-3 max-w-2xl text-sm text-ivory-mute">{c.pendingReason}</p>}
         {available && c.midiLicense && (
           <details className="mt-3 text-sm text-ivory-dim">
             <summary className="hover:text-ivory">Source &amp; licence: {licenseBadge(c.midiLicense.license)}</summary>
-            <div className="mt-2 max-w-2xl space-y-1">
+            <div className="mt-2 max-w-2xl wrap-any space-y-1">
               <p>{c.midiLicense.license}</p>
               <p>{c.midiLicense.source}</p>
               {c.midiLicense.attribution && <p>{c.midiLicense.attribution}</p>}

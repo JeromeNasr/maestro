@@ -46,7 +46,7 @@ export function ConductingPanel({ session }: { session: ConductingSession }) {
             <tbody>
               {s.tracks.map((t) => (
                 <tr key={t.id} className="border-t hairline">
-                  <td className="py-1 pr-2">{t.name}</td>
+                  <td className="wrap-any min-w-[6rem] py-1 pr-2">{t.name}</td>
                   <td className="py-1 pr-2 text-ivory-dim">{SECTIONS.find((x) => x.id === t.section)?.label}</td>
                   <td className="py-1 tabular-nums text-ivory-mute">{t.noteCount}</td>
                 </tr>

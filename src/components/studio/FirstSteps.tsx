@@ -37,7 +37,7 @@ function Steps({ session }: { session: ConductingSession }) {
   return (
     <section aria-labelledby="guide-h" data-testid="first-steps" className="mb-4 rounded-md bg-ink-700 p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
-        <div className="min-w-0 max-w-2xl flex-1">
+        <div className="min-w-[min(100%,16rem)] max-w-2xl flex-1">
           <h2 id="guide-h" className="text-xl">{now ? 'Your first performance' : 'The orchestra is following you'}</h2>
           <p role="status" className="mt-1.5">{now ? now.text : 'Raise your left hand for louder, lower it for softer. Space pauses and Esc stops.'}</p>
         </div>

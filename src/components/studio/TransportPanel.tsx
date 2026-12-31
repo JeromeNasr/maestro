@@ -79,9 +79,9 @@ function Position({ session }: { session: ConductingSession }) {
     return session.audioStore.subscribe(show)
   }, [session])
   return (
-    <div className="mt-4 flex items-center gap-4 text-sm tabular-nums text-ivory-dim" data-testid="position" data-bar={p.bar} data-beat={p.beat}>
+    <div className="mt-4 flex items-center gap-4 text-sm tabular-nums text-ivory-dim max-sm:flex-wrap max-sm:justify-between max-sm:gap-y-2" data-testid="position" data-bar={p.bar} data-beat={p.beat}>
       <span className="w-28 shrink-0">{p.total === null ? '' : p.bar === 0 ? 'Upbeat' : `Bar ${p.bar}, beat ${p.beat}`}</span>
-      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-ink-600" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.pct} aria-label="Progress through the piece">
+      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-ink-600 max-sm:order-last max-sm:basis-full" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.pct} aria-label="Progress through the piece">
         <div ref={bar} className="bar h-full w-full bg-gold" style={{ transform: 'scaleX(0)' }} />
       </div>
       <span className="shrink-0 text-right">{p.total === null ? '' : `${formatSeconds(p.sec)} of about ${formatSeconds(p.total)}`}</span>

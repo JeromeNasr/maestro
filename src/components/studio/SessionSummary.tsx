@@ -11,8 +11,8 @@ export function SessionSummary({ record, onDismiss }: { record: SessionRecord; o
   return (
     <section className="panel p-5" aria-labelledby="sum-h" data-testid="session-summary">
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="sum-h" className="text-3xl">{record.compositionTitle}</h2>
+        <div className="min-w-0">
+          <h2 id="sum-h" className="wrap-any text-3xl">{record.compositionTitle}</h2>
           <p className="mt-1.5 text-ivory-dim">{record.completed ? 'Played to the end' : 'Stopped early'}, {sourceLabel(record.source)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
