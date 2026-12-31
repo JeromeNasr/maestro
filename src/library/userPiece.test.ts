@@ -1,5 +1,5 @@
 import { Midi } from '@tonejs/midi'
-import { getComposition } from './compositions'
+import { getComposition, searchCompositions } from './compositions'
 import { conductingLabel, howToConduct } from './meters'
 import { addUserPiece, MAX_MIDI_BYTES, removeUserPiece, userCompositions, userPieceBytes, UserPieceError } from './userPiece'
 
@@ -28,6 +28,11 @@ describe('user MIDI pieces', () => {
     expect(getComposition(c.id)).toBe(c)
     expect(userPieceBytes(c.id)?.byteLength).toBeGreaterThan(20)
     expect(c.midiLicense?.license).toBe('Your own file')
+  })
+  it('claims nothing about a file that it cannot know: neither its period nor how hard it is', async () => {
+    const c = await addUserPiece(midiFile('my_waltz.mid'))
+    expect([c.period, c.difficulty]).toEqual([undefined, undefined])
+    expect(searchCompositions('contemporary', [c])).toEqual([])
   })
   it('rejects wrong extensions, huge files, garbage and empty files with a readable message', async () => {
     await expect(addUserPiece(midiFile('song.mp3'))).rejects.toThrow(UserPieceError)

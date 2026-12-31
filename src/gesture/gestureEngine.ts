@@ -49,7 +49,6 @@ export class GestureEngine {
   private aspect = 4 / 3
   private handSize: number | null = null
   private rightLastSeenMs: number | null = null
-  /** A right hand has been seen since the last reset: after that, a lone left hand is the dynamics hand again, not a beat hand. */
   /** Two hands have really been seen together, so each has its own job from now on (see `loneHand`). */
   private twoHands = false
   private togetherMs = 0

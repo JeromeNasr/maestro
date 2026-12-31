@@ -52,6 +52,16 @@ describe('searchCompositions', () => {
   it('returns nothing for a non-match', () => {
     expect(searchCompositions('zzz')).toEqual([])
   })
+  it('does not ask for accents, and looks for every word wherever it stands', () => {
+    expect(searchCompositions('etude').map((c) => c.id)).toEqual(['aurora-etude'])
+    expect(searchCompositions('beethoven 5').map((c) => c.id)).toEqual(['beethoven-symphony-5-i'])
+    expect(searchCompositions('romanze  mozart').map((c) => c.id)).toEqual(['mozart-nachtmusik-ii'])
+  })
+  it('finds a piece by its written meter, not by the pattern it is conducted with', () => {
+    const jig = { ...COMPOSITIONS[0], id: 'user-jig', timeSignature: '2/4' as const, meter: '6/8', beatQuarters: 1.5 }
+    expect(searchCompositions('6/8', [jig])).toEqual([jig])
+    expect(searchCompositions('2/4', [jig])).toEqual([])
+  })
 })
 
 describe('selection', () => {

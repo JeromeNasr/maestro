@@ -89,7 +89,7 @@ export function Analytics() {
 
       {records.length === 0 ? (
         <div className="panel mt-10 px-6 py-16 text-center">
-          <h2 className="text-3xl">No performances recorded yet</h2>
+          <h2 className="text-[clamp(1.4rem,7vw,1.875rem)]">No performances recorded yet</h2>
           <p className="mx-auto mt-3 max-w-md text-sm text-ivory-dim">Conduct (or just play) a piece in the Studio for at least five seconds and it will appear here with real numbers.</p>
           <Link to="/studio" className="btn btn-gold mt-6">Open the studio</Link>
         </div>

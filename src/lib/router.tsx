@@ -8,7 +8,15 @@ export interface Location { pathname: string; hash: string; key: string; pop: bo
 interface RouterValue { location: Location; navigate: (to: string) => void; /** scroll position of each history entry */ saved: Map<string, number> }
 
 const Ctx = createContext<RouterValue | null>(null)
-const clean = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p) || '/'
+const clean = (p: string) => p.toLowerCase().replace(/\/(index\.html)?$/, '').replace(/\/+$/, '') || '/'
+/** What a `#…` points at, or null (an address can be damaged on its way here). */
+const pointedAt = (hash: string) => {
+  try {
+    return document.getElementById(decodeURIComponent(hash.slice(1)))
+  } catch {
+    return null
+  }
+}
 const newKey = () => Math.random().toString(36).slice(2, 9)
 const split = (to: string) => {
   const [path, hash] = to.split('#')
@@ -66,7 +74,7 @@ export const useNavigate = () => useRouter().navigate
 export function ScrollManager() {
   const { location, saved } = useRouter()
   useLayoutEffect(() => {
-    const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)))
+    const target = location.hash ? pointedAt(location.hash) : null
     if (target) target.scrollIntoView?.()
     else window.scrollTo(0, location.pop ? (saved.get(location.key) ?? 0) : 0)
   }, [location, saved])

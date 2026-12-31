@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createStore, useSelect } from './store'
-import { Link, NavLink, Router, useLocation } from './router'
+import { Link, NavLink, Router, ScrollManager, useLocation } from './router'
 
 const Where = () => {
   const l = useLocation()
@@ -23,6 +23,17 @@ describe('router', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Academy' }), { ctrlKey: true })
     window.removeEventListener('click', stop)
     expect(screen.getByTestId('at')).toHaveTextContent(/^\/$/)
+  })
+  it('opens the right page for an address typed in capitals, or for the file itself', () => {
+    for (const [typed, page] of [['/Studio', '/studio'], ['/LIBRARY/', '/library'], ['/index.html', '/']]) {
+      const { unmount } = render(<Router initialPath={typed}><Where /></Router>)
+      expect(screen.getByTestId('at')).toHaveTextContent(new RegExp(`^${page}$`))
+      unmount()
+    }
+  })
+  it('does not fall over a damaged end of the address', () => {
+    render(<Router initialPath="/orchestra#%E0%A4%A"><ScrollManager /><Where /></Router>)
+    expect(screen.getByTestId('at')).toHaveTextContent('/orchestra')
   })
   it('uses the address bar and the back button', async () => {
     window.history.replaceState(null, '', '/analytics')

@@ -2,6 +2,8 @@
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
+    // in em, so that the layout for narrow screens also comes when the browser is set to large text (at the usual 16 px: 640, 768, 1024, 1280 px)
+    screens: { sm: '40em', md: '48em', lg: '64em', xl: '80em' },
     extend: {
       colors: {
         // "ink" is the velvet of the hall, "ivory" the programme paper, "gold" the brass

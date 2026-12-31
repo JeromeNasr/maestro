@@ -65,6 +65,9 @@ export class AirSession {
   private layerNo = Math.max(0, ...savedLoop.get().map((l) => l.key))
   readonly trace = new AirTrace()
   private loads = 0
+  private loading: Promise<boolean> = Promise.resolve(false)
+  /** Counts the recordings asked for and called off, so that one still waiting for its instruments knows whether it is wanted. */
+  private asked = 0
   /** How long ago the picture being acted on was taken (seconds); 0 for mouse and keys. Recording puts notes back by this much. */
   private late = 0
 
@@ -74,8 +77,18 @@ export class AirSession {
     this.store.set((s) => ({ ...s, ...p }))
   }
 
-  /** Fetch what the current choice needs. The first call must come from a click or key. */
-  async enable(): Promise<boolean> {
+  /** Fetch what the current choice needs. The first call must come from a click or key. Answers no when it failed, or when a newer choice has overtaken it. */
+  enable(): Promise<boolean> {
+    return (this.loading = this.fetch())
+  }
+  /** The same, for what has to go on once the sound is there: whatever is chosen meanwhile, it waits for that. */
+  private async ready(): Promise<boolean> {
+    let last = this.enable()
+    let ok = await last
+    while (last !== this.loading) ok = await (last = this.loading)
+    return ok
+  }
+  private async fetch(): Promise<boolean> {
     const my = ++this.loads
     const p = (this.player ??= this.makePlayer())
     const s = this.store.get()
@@ -262,8 +275,8 @@ export class AirSession {
     this.patch({ mode: 'melody', scale: 'five', tune: null, chords: false, echo: { phase: 'listen', length: 0, at: 0, best: bestEcho.get() } })
     this.hush()
     this.runClock()
-    void this.enable().then((ok) => {
-      if (ok && this.store.get().echo?.phase === 'listen') this.nextPhrase()
+    void this.ready().then((ok) => {
+      if (ok && this.store.get().echo?.phase === 'listen' && !this.phrase.length) this.nextPhrase()
     })
   }
   private later(ms: number, f: () => void) {
@@ -324,10 +337,11 @@ export class AirSession {
   async record(): Promise<void> {
     if (this.store.get().rec || this.store.get().layers.length >= MAX_LAYERS) return
     if (this.store.get().echo) this.endEcho()
-    if (this.store.get().sound !== 'ready' && !(await this.enable())) return
+    const mine = ++this.asked
+    if (this.store.get().sound !== 'ready' && !(await this.ready())) return
+    if (mine === this.asked && this.store.get().layers.length && !this.store.get().looping && !(await this.loop(true))) return
     const p = this.player
-    if (!p || this.store.get().rec) return
-    if (this.store.get().layers.length && !this.store.get().looping && !(await this.loop(true))) return
+    if (!p || mine !== this.asked) return
     if (!this.clock) this.beginClock(p.now + 4 * BEAT + 0.1)
     let start = this.origin
     while (start < p.now + 2 * BEAT) start += LOOP_SEC
@@ -339,6 +353,7 @@ export class AirSession {
     this.pass()
   }
   dropRecording() {
+    this.asked++
     this.recorder = null
     if (this.store.get().rec) this.patch({ rec: null })
     this.runClock()
@@ -354,8 +369,9 @@ export class AirSession {
       this.cut()
     }
     this.patch({ looping: on && this.store.get().layers.length > 0 })
-    if (on && !(await this.enable())) {
+    if (on && !(await this.ready())) {
       this.patch({ looping: false })
+      this.runClock()
       return false
     }
     this.runClock()
@@ -454,6 +470,7 @@ export class AirSession {
     this.cut()
     if (this.clock) clearInterval(this.clock)
     this.clock = null
+    this.patch({ beat: null })
   }
   wake() {
     this.runClock()
@@ -462,6 +479,7 @@ export class AirSession {
   /** Release everything; can be used again afterwards. */
   close() {
     this.loads++
+    this.asked++
     this.endEcho()
     this.recorder = null
     this.held = [null, null]

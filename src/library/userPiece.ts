@@ -46,8 +46,8 @@ export async function addUserPiece(file: Pick<File, 'name' | 'size' | 'arrayBuff
   const plain = pattern === written && quarters === 1
   const beats = plain ? null : beatsInWords({ meter: written, beatQuarters: quarters })
   const c: Composition = {
-    id: register(data), title: titleOf(file.name), composer: 'Your file', period: 'Contemporary', durationSec: Math.round(nominalDurationSec(score)),
-    timeSignature: pattern, difficulty: 'Intermediate',
+    id: register(data), title: titleOf(file.name), composer: 'Your file', durationSec: Math.round(nominalDurationSec(score)),
+    timeSignature: pattern,
     description: `Loaded from your device (${score.notes.length.toLocaleString()} notes, ${score.tracks.length} track${score.tracks.length === 1 ? '' : 's'}, about ${Math.round(score.referenceBpm / quarters)} beats a minute).${beats ? ` It is written in ${written}: give ${beats} to the bar.` : ''} It stays in this tab and is never uploaded.`,
     status: 'available', conductingOptions: [pattern], midiUrl: 'user:file', ...(plain ? {} : { meter: written, beatQuarters: quarters }),
     midiLicense: { license: 'Your own file', source: 'Loaded from your device; not stored and not uploaded.', notes: 'Make sure you may use the file you load. MAESTRO does not check its licence.' },
@@ -86,8 +86,8 @@ export async function addMelody(tune: readonly LoopNote[], drums: readonly LoopN
   })
   const out = midi.toArray()
   return list({
-    id: register(out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer), title: 'My melody', composer: 'You, arranged for orchestra by MAESTRO', period: 'Contemporary',
-    durationSec: Math.round((a.beats * 60) / a.bpm), timeSignature: '4/4', difficulty: 'Beginner',
+    id: register(out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength) as ArrayBuffer), title: 'My melody', composer: 'You, arranged for orchestra by MAESTRO',
+    durationSec: Math.round((a.beats * 60) / a.bpm), timeSignature: '4/4',
     description: 'The melody you played in the air. A flute has it first, then violins, cellos, an oboe over minor chords, the horns, and at last everybody.',
     status: 'available', conductingOptions: ['4/4'], midiUrl: 'user:melody',
     midiLicense: { license: 'Your own melody', source: 'Played on the Air page and arranged in your browser; not uploaded.' },

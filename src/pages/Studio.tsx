@@ -19,27 +19,39 @@ import { StudioHeader } from '@/components/studio/StudioHeader'
 import { TransportPanel } from '@/components/studio/TransportPanel'
 import { TuningPanel } from '@/components/studio/TuningPanel'
 import { useConductingSession, useStudio } from '@/components/studio/useConductingSession'
+import type { ConductingSession } from '@/conducting/conductingSession'
 import { downgradeIfAuto, perfMode, watchFramePacing } from '@/lib/perf'
 import { useStore } from '@/lib/store'
 import { arrivalTwist } from '@/library/selection'
 
-/** Fills the screen with the stage. If the browser refuses full screen the view still covers the page. */
-function useConcertView(): [boolean, (on: boolean) => void] {
+/**
+ * Fills the screen with the stage. If the browser refuses full screen the view still covers the page.
+ * Esc stops the music and gives the page back.
+ */
+function useConcertView(session: ConductingSession): [boolean, (on: boolean) => void] {
   const [on, setOn] = useState(false)
   useEffect(() => {
     if (!on) return
     const html = document.documentElement
     html.dataset.concert = ''
-    const changed = () => {
-      if (!document.fullscreenElement) setOn(false)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOn(false) // (EmergencyBar stops the music)
     }
+    // In real full screen the browser keeps Esc for itself: all the page sees is that it no longer fills the screen.
+    const changed = () => {
+      if (document.fullscreenElement) return
+      if (session.transport === 'playing') session.stop()
+      setOn(false)
+    }
+    window.addEventListener('keydown', onKey)
     document.addEventListener('fullscreenchange', changed)
     return () => {
       delete html.dataset.concert
+      window.removeEventListener('keydown', onKey)
       document.removeEventListener('fullscreenchange', changed)
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
     }
-  }, [on])
+  }, [on, session])
   return [on, (next) => {
     if (next) void document.documentElement.requestFullscreen?.().catch(() => {})
     setOn(next)
@@ -50,7 +62,7 @@ function useConcertView(): [boolean, (on: boolean) => void] {
 export function Studio() {
   const session = useConductingSession()
   const s = useStudio(session, (x) => ({ notice: x.notice, summary: x.summary, summaryNote: x.summaryNote }))
-  const [concert, setConcert] = useConcertView()
+  const [concert, setConcert] = useConcertView(session)
   const all = useStore(allControls)
   useKeyboardConducting(session)
   useEffect(() => {

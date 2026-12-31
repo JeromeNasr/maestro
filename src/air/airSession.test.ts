@@ -168,6 +168,93 @@ describe('AirSession', () => {
     air.close()
     vi.useRealTimers()
   })
+  describe('while the instruments are still on their way', () => {
+    /** Every `load` waits until `arrive()` is called; `fail` makes them fail. */
+    function slow() {
+      const r = rig()
+      const waiting: (() => void)[] = []
+      const net = { fail: false }
+      r.player.load = (id: string) => new Promise<undefined>((ok, no) => {
+        r.log.push(`load ${id}`)
+        waiting.push(() => (net.fail ? no(new Error('404')) : ok(undefined)))
+      })
+      const arrive = async () => {
+        for (let i = 0; i < 40; i++) {
+          waiting.splice(0).forEach((f) => f())
+          await Promise.resolve()
+        }
+      }
+      return { ...r, net, arrive }
+    }
+    const tuba = { key: 3, name: 'Tuba', notes: [{ id: 'tuba' as const, midi: 40, at: 0, seconds: 1, level: 0.4, hit: false }] }
+
+    it('a recording asked for begins, also when another instrument is chosen meanwhile', async () => {
+      const { air, arrive } = slow()
+      void air.record()
+      air.setVoice('flutes')
+      await arrive()
+      expect(air.store.get()).toMatchObject({ sound: 'ready', rec: 'count' })
+      air.close()
+    })
+    it('so does the loop', async () => {
+      savedLoop.set([tuba])
+      const { air, arrive } = slow()
+      void air.loop(true)
+      air.setVoice('flutes')
+      await arrive()
+      expect(air.store.get()).toMatchObject({ sound: 'ready', looping: true })
+      air.close()
+    })
+    it('and the echo game: one phrase, however often it is asked for', async () => {
+      vi.useFakeTimers()
+      const { air, arrive } = slow()
+      air.startEcho()
+      air.startEcho()
+      air.setVoice('flutes')
+      await arrive()
+      expect(air.store.get().echo).toMatchObject({ phase: 'listen', length: 1 })
+      air.close()
+      vi.useRealTimers()
+    })
+    it('several impatient taps count once', async () => {
+      const { air, arrive } = slow()
+      const heard: boolean[] = []
+      for (let i = 0; i < 4; i++) void air.enable().then((ok) => heard.push(ok))
+      await arrive()
+      expect(heard).toEqual([false, false, false, true])
+      air.close()
+    })
+    it('but not when the player has turned to something else, and never twice', async () => {
+      const { air, arrive } = slow()
+      void air.record()
+      air.startEcho()
+      await arrive()
+      expect(air.store.get().rec).toBeNull()
+      expect(air.store.get().echo).not.toBeNull()
+      air.setMode('melody')
+      void air.record()
+      air.dropRecording()
+      await arrive()
+      expect(air.store.get().rec).toBeNull()
+      air.close()
+    })
+    it('a loop that cannot be loaded does not count on in silence', async () => {
+      savedLoop.set([tuba])
+      const { air, arrive, net } = slow()
+      void air.enable()
+      await arrive()
+      air.setChords(true) // the clock runs
+      await arrive()
+      expect(air.store.get().beat).not.toBeUndefined()
+      net.fail = true
+      void air.loop(true)
+      air.setChords(false)
+      await arrive()
+      expect(air.store.get()).toMatchObject({ sound: 'error', looping: false, beat: null })
+      expect((air as unknown as { clock: unknown }).clock).toBeNull()
+      air.close()
+    })
+  })
   it('echo: closing the hand or letting go of a key does not cut the note that is being shown', async () => {
     vi.useFakeTimers()
     const { air, log } = rig()

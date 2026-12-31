@@ -66,8 +66,8 @@ export function PlayList() {
         <ul className="mt-6">
           {THINGS.map((t, i) => (
             <li key={i} className="border-t-2 border-ink-950/15">
-              <Link to={t.to} onClick={t.go} className="group grid grid-cols-[1fr_5.5rem] items-center gap-x-5 gap-y-2 py-6 sm:grid-cols-[1fr_12.5rem] sm:gap-x-12 sm:py-7">
-                <span>
+              <Link to={t.to} onClick={t.go} className="group grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-x-5 gap-y-2 py-6 sm:grid-cols-[1fr_12.5rem] sm:gap-x-12 sm:py-7">
+                <span className="wrap-any">
                   <span className="block font-display text-[clamp(1.7rem,4.6vw,4rem)] font-black leading-[.98] tracking-[-.01em] underline decoration-transparent decoration-[.09em] underline-offset-[.14em] transition-[text-decoration-color] duration-200 group-hover:decoration-gold">{t.name}</span>
                   <span className="mt-2 block max-w-xl font-medium sm:mt-3">{t.says}</span>
                 </span>

@@ -199,13 +199,15 @@ export const DEFAULT_COMPOSITION_ID = 'aurora-etude'
 
 export const getComposition = (id: string): Composition | undefined => COMPOSITIONS.find((c) => c.id === id) ?? userCompositions.get().find((c) => c.id === id)
 
-/** Case-insensitive match across title, composer, period, time signature and difficulty. */
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** Every word has to stand somewhere in the title, composer, period, written meter or difficulty. Capitals and accents do not matter. */
 export function searchCompositions(query: string, list: Composition[] = COMPOSITIONS): Composition[] {
-  const q = query.trim().toLowerCase()
-  if (!q) return list
-  return list.filter((c) =>
-    [c.title, c.composer, c.period, c.timeSignature, c.difficulty].some((f) => f.toLowerCase().includes(q)),
-  )
+  const words = plain(query).split(/\s+/).filter(Boolean)
+  return list.filter((c) => {
+    const text = plain([c.title, c.composer, c.period, c.meter ?? c.timeSignature, c.difficulty].join('\n'))
+    return words.every((w) => text.includes(w))
+  })
 }
 
 export function formatDuration(sec: number): string {

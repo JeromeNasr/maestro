@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { ctxStates, trackAudioContexts } from './helpers'
 
@@ -74,4 +74,33 @@ test('inner pulse: clicks, then silence, then an honest reading of the taps', as
     go()
   }))
   await expect(page.getByTestId('pulse-result')).toContainText(/almost exactly|Few listeners/)
+})
+
+for (const [how, press] of [
+  ['the page gets the key', (page: Page) => page.keyboard.press('Escape')],
+  // In real full screen the browser keeps Esc for itself, and all the page sees is that it no longer fills the screen.
+  ['the browser keeps the key', (page: Page) => page.evaluate(() => document.exitFullscreen())],
+] as const) {
+  test(`Esc in the concert view stops the music and gives the page back: ${how}`, async ({ page }) => {
+    await page.goto('/studio')
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled({ timeout: 30_000 })
+    await page.getByRole('button', { name: 'Concert view' }).click()
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true)
+    await press(page)
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeEnabled()
+    await expect(page.locator('html')).not.toHaveAttribute('data-concert', /.*/)
+  })
+}
+
+test('leaving the concert view with its button does not stop the music', async ({ page }) => {
+  await page.goto('/studio')
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Concert view' }).click()
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true)
+  await page.getByRole('button', { name: 'Leave concert view' }).click()
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false)
+  await page.waitForTimeout(300)
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeEnabled()
 })

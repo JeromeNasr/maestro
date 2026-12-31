@@ -24,11 +24,12 @@ export interface Composition {
   id: string
   title: string
   composer: string
-  period: Period
+  /** Absent for a piece we know nothing about (the user's own file). */
+  period?: Period
   /** Approximate duration in seconds of the arrangement in this library. */
   durationSec: number
   timeSignature: TimeSignature
-  difficulty: Difficulty
+  difficulty?: Difficulty
   description: string
   status: CompositionStatus
   /**
