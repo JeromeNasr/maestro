@@ -4,8 +4,8 @@
 
 | Command | What it runs |
 |---|---|
-| `npm test` | Vitest, 67+ files / 848 tests: gesture engine (stroke segmenter, pattern tracker 2/4·3/4·4/4, tempo estimator, dynamics, cues, tracking loss/recovery, false gestures) on synthetic landmark trajectories; MIDI parsing, section mapping, sequencer scheduling and tempo glide, mixer mute/solo, dynamics, audio lifecycle; session recorder, analytics, Academy progress; camera errors/cleanup; Studio UI. |
-| `npm run test:e2e` | Playwright (Chromium, fake capture device): 27 specs in the `fake-camera` project — pages, navigation, camera permission flow, calibration, Studio, audio init, demo playback, tempo affects scheduled events, dynamics change level, mute/solo, stop releases AudioContexts, sessions saved, analytics real, axe accessibility, privacy (no external requests), UI frame-rate guard. |
+| `npm test` | Vitest, 85 files / 958 tests: gesture engine (stroke segmenter, pattern tracker 2/4·3/4·4/4, tempo estimator, dynamics, cues, tracking loss/recovery, false gestures) on synthetic landmark trajectories; MIDI parsing, section mapping, sequencer scheduling and tempo glide, mixer mute/solo, dynamics, audio lifecycle; session recorder, analytics, Academy progress; camera errors/cleanup; Studio UI. |
+| `npm run test:e2e` | Playwright (Chromium, fake capture device): 60 tests in the `fake-camera` project — pages, navigation, camera permission flow, calibration, Studio, audio init, demo playback, tempo affects scheduled events, dynamics change level, mute/solo, stop releases AudioContexts, sessions saved, analytics real, axe accessibility, privacy (no external requests), UI frame-rate guard, every page at 320 and 390 px with every fold open (`layout.spec.ts`). |
 | `MAESTRO_FAKE_HAND_VIDEO=<y4m> npm run test:e2e` | Optional extra project: real MediaPipe detection on a hand video through the worker. The hand video is not committed (see `LICENSES.md`). |
 | `npm run verify` | typecheck + lint + unit tests + production build. |
 
@@ -49,7 +49,7 @@ Automated (all synthetic or fake-device — none of this is a physical-webcam re
 * `src/library/classics.test.ts`: every shipped classic parses, matches its provenance record, opens with the right notes (Beethoven G-G-G-E♭, Brandenburg horn fanfare, Spring theme, Nachtmusik figure), stays within each instrument's range, and follows tempo changes without changing pitch.
 * `tests/e2e/audio.spec.ts`, `audio-perf.spec.ts`: real Chromium Web Audio — samples load (not the fallback), only same-origin audio requests, output peak ≤ 0.99 at maximum master/fortissimo, timpani audible, measured frame pacing and long tasks for samples vs synth.
 
-Still needs a physical webcam (see section 2): right-hand identification with a real MediaPipe model (is the default `swap = true` right on your browser?), crossing hands, lighting changes, small-gesture adoption, a baton in the hand, and the real feel of latency.
+Still needs a physical webcam (see section 2): right-hand identification with a real MediaPipe model (labels are taken as the model reports them: is that right on your browser?), crossing hands, lighting changes, small-gesture adoption, a baton in the hand, and the real feel of latency.
 Still needs ears: the instrument balance, the quality of the sustain loops, timpani tuning (derived by analysis, not by listening), the horn's register gap.
 
 ## 6. Baton mode — what to check with a real camera
@@ -66,13 +66,13 @@ Still needs ears: the instrument balance, the quality of the sustain loops, timp
 - Two cameras: Studio → Camera → pick the other one; it should restart on it. Unplug the remembered one and Enable camera: it should use the default.
 - Tracking felt wrong: Visual feedback → "Save a trace", open the JSON: palm positions only. Send it along with what you did.
 - Expressive playback: toggle it in Playback and listen to a classic, at the end of phrases and on beat 1. If it sounds worse to you, untick it and tell us.
-- Own MIDI: Library → "Conduct your own MIDI file" with a few different files (solo piano, a full score, a 6/8 piece).
+- Own MIDI: Library → "Conduct your own MIDI file" with a few different files (solo piano, a full score, a 6/8 piece, one with a slow introduction, one saved by MuseScore). Are the instruments right? Does the music go at the speed of your hand in every part?
 - No camera: press T to the beat of the music; ↑/↓ for loudness.
 - Install: in Chrome, the address-bar install icon; then go offline and open the app.
 - Stage: while music plays, only desks that are sounding light up; mute a family and its desks go dark.
 - Encore: perform for a while with clear speed changes, press Stop, then "Encore". It should speed up and slow down where you did.
 - Poster: "Save as a poster" after a performance and on Analytics; compare its shape with the tempo chart.
-- Concert view: fullscreen stage; Space, Esc and the bottom bar still work; Esc once leaves fullscreen.
+- Concert view: fullscreen stage; Space and the bottom bar still work; one Esc stops the music and leaves the view.
 - Inner pulse (bottom of the Academy): deliberately speed up in the silence; the result should say so.
 - First steps guide: with a real camera each step should tick by itself; note any that does not.
 - Camera advice: try a dark room, sitting very close, and standing far away.

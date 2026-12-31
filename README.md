@@ -42,7 +42,7 @@ No camera? **Virtual conductor** (synthetic hands, clearly labelled) drives the 
 |---|---|
 | `npm run dev` / `npm run preview` | dev server (5173) / serve the production build (4173) |
 | `npm run verify` | typecheck + lint + unit tests + production build |
-| `npm test` | Vitest (848 tests) |
+| `npm test` | Vitest (958 tests) |
 | `npm run test:e2e` | Playwright in Chromium (first time: `npx playwright install chromium`) |
 | `npm run generate:midi` | regenerate the original compositions' `.mid` files |
 
