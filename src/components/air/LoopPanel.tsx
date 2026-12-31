@@ -5,6 +5,7 @@ import { useNavigate } from '@/lib/router'
 import { selectComposition } from '@/library/selection'
 import type { AirSession } from '@/air/airSession'
 import { LOOP_BEATS, MAX_LAYERS, type Layer } from '@/air/loop'
+import { renderLoop } from '@/air/loopFile'
 import { useSelect } from '@/lib/store'
 
 /** Build a piece alone: play something, let it repeat, and add the next part on top. */
@@ -16,7 +17,6 @@ export function LoopPanel({ air }: { air: AirSession }) {
   const save = async () => {
     setSaving('busy')
     try {
-      const { renderLoop } = await import('@/air/loopFile')
       saveFile(await renderLoop(air.loopNotes()), 'my-maestro-loop.wav')
       setSaving('no')
     } catch {

@@ -35,5 +35,6 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
+    testTimeout: 20_000, // the tests judge results, not speed: the longest take 1.5 s, on a weak laptop several times that
   },
 })
